@@ -1,0 +1,94 @@
+import fs from "node:fs";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { dataHome } from "./config";
+
+const SCHEMA = `
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS projects (
+  id            TEXT PRIMARY KEY,      -- short hash of cwd
+  cwd           TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  last_activity INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id            TEXT PRIMARY KEY,      -- Claude Code sessionId
+  project_id    TEXT NOT NULL REFERENCES projects(id),
+  title         TEXT,
+  ai_title      TEXT,
+  summary       TEXT,
+  git_branch    TEXT,
+  started_at    INTEGER,
+  ended_at      INTEGER,
+  message_count INTEGER NOT NULL DEFAULT 0,
+  prompt_count  INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS sessions_project ON sessions(project_id, ended_at DESC);
+CREATE INDEX IF NOT EXISTS sessions_ended ON sessions(ended_at DESC);
+
+-- One row per content block (text, thinking, tool_use, tool_result).
+CREATE TABLE IF NOT EXISTS messages (
+  rowid        INTEGER PRIMARY KEY,
+  id           TEXT NOT NULL UNIQUE,   -- <uuid>:<block index>
+  uuid         TEXT NOT NULL,
+  session_id   TEXT NOT NULL,
+  parent_uuid  TEXT,
+  role         TEXT NOT NULL,          -- user | assistant | system
+  kind         TEXT NOT NULL,          -- prompt | text | thinking | tool_use | tool_result | meta
+  text         TEXT NOT NULL DEFAULT '',
+  tool_name    TEXT,
+  tool_use_id  TEXT,
+  is_error     INTEGER NOT NULL DEFAULT 0,
+  is_sidechain INTEGER NOT NULL DEFAULT 0,
+  ts           INTEGER
+);
+CREATE INDEX IF NOT EXISTS messages_session ON messages(session_id, ts, rowid);
+
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+  text, content='messages', content_rowid='rowid', tokenize='unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
+  INSERT INTO messages_fts(messages_fts, rowid, text) VALUES ('delete', old.rowid, old.text);
+END;
+
+-- Ingest bookkeeping: how far into each .jsonl we have read.
+CREATE TABLE IF NOT EXISTS files (
+  path        TEXT PRIMARY KEY,
+  source_id   TEXT NOT NULL,
+  session_id  TEXT,
+  size        INTEGER NOT NULL,
+  mtime_ms    INTEGER NOT NULL,
+  byte_offset INTEGER NOT NULL,
+  bad_lines   INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+`;
+
+const g = globalThis as unknown as { __claudeHistoryDb?: Database.Database };
+
+/** One shared connection per process (survives Next.js hot reloads). */
+export function db(): Database.Database {
+  if (!g.__claudeHistoryDb) {
+    fs.mkdirSync(dataHome(), { recursive: true });
+    const conn = new Database(path.join(dataHome(), "index.db"));
+    conn.exec(SCHEMA);
+    g.__claudeHistoryDb = conn;
+  }
+  return g.__claudeHistoryDb;
+}
+
+export function getMeta(key: string): string | undefined {
+  const row = db().prepare("SELECT value FROM meta WHERE key = ?").get(key) as { value: string } | undefined;
+  return row?.value;
+}
+
+export function setMeta(key: string, value: string) {
+  db().prepare("INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value);
+}

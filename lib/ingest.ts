@@ -1,0 +1,279 @@
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { db, setMeta } from "./db";
+import { readConfig, detectSource, type Source } from "./config";
+import { parseLine, type ParsedLine } from "./parser";
+
+export type IngestResult = {
+  sources: number;
+  filesSeen: number;
+  filesRead: number;
+  linesRead: number;
+  badLines: number;
+  sessionsTouched: number;
+  ms: number;
+  errors: string[];
+};
+
+const CHUNK = 8 * 1024 * 1024;
+const g = globalThis as unknown as { __ingestRunning?: Promise<IngestResult> };
+
+/** Runs one ingest at a time; concurrent callers share the running one. */
+export function ingestAll(): Promise<IngestResult> {
+  if (!g.__ingestRunning) {
+    g.__ingestRunning = Promise.resolve()
+      .then(runIngest)
+      .finally(() => {
+        g.__ingestRunning = undefined;
+      });
+  }
+  return g.__ingestRunning;
+}
+
+async function runIngest(): Promise<IngestResult> {
+  const started = Date.now();
+  const cfg = readConfig();
+  const result: IngestResult = {
+    sources: 0,
+    filesSeen: 0,
+    filesRead: 0,
+    linesRead: 0,
+    badLines: 0,
+    sessionsTouched: 0,
+    ms: 0,
+    errors: [],
+  };
+  const touched = new Set<string>();
+
+  for (const src of cfg.sources.filter((s) => s.enabled)) {
+    result.sources++;
+    const found = detectSource(src.path);
+    if (found.kind === "missing" || found.kind === "not-a-folder") {
+      result.errors.push(`${src.label}: ${src.path} is ${found.kind === "missing" ? "missing" : "not a folder"}`);
+      continue;
+    }
+    for (const dir of found.dirs) {
+      let names: string[] = [];
+      try {
+        names = fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl"));
+      } catch (e) {
+        result.errors.push(`${dir}: ${(e as Error).message}`);
+        continue;
+      }
+      for (const name of names) {
+        result.filesSeen++;
+        try {
+          ingestFile(src, path.join(dir, name), result, touched);
+          // Give the server a chance to answer requests between files during a long first scan.
+          await new Promise((r) => setImmediate(r));
+        } catch (e) {
+          result.errors.push(`${name}: ${(e as Error).message}`);
+        }
+      }
+    }
+  }
+
+  refreshStats([...touched]);
+  result.sessionsTouched = touched.size;
+  result.ms = Date.now() - started;
+  setMeta("lastIngest", JSON.stringify({ at: Date.now(), ...result }));
+  return result;
+}
+
+type FileRow = { size: number; mtime_ms: number; byte_offset: number; bad_lines: number };
+
+function ingestFile(src: Source, file: string, result: IngestResult, touched: Set<string>) {
+  const conn = db();
+  const st = fs.statSync(file);
+  const mtime = Math.floor(st.mtimeMs);
+  const row = conn.prepare("SELECT size, mtime_ms, byte_offset, bad_lines FROM files WHERE path = ?").get(file) as
+    | FileRow
+    | undefined;
+
+  if (row && row.size === st.size && row.mtime_ms === mtime) return; // unchanged
+  // .jsonl normally only grows. If it shrank it was rewritten: read it again from the start.
+  let offset = row && st.size >= row.byte_offset ? row.byte_offset : 0;
+  let bad = offset === 0 ? 0 : row?.bad_lines ?? 0;
+  if (offset >= st.size) {
+    conn.prepare("UPDATE files SET size = ?, mtime_ms = ? WHERE path = ?").run(st.size, mtime, file);
+    return;
+  }
+
+  result.filesRead++;
+  // The file name is the session id; the file is the session.
+  const sessionId = path.basename(file, ".jsonl");
+  const ctx = new SessionWriter(sessionId, path.dirname(file));
+
+  const fd = fs.openSync(file, "r");
+  try {
+    let carry = "";
+    let pos = offset;
+    const buf = Buffer.alloc(CHUNK);
+    while (pos < st.size) {
+      const n = fs.readSync(fd, buf, 0, Math.min(CHUNK, st.size - pos), pos);
+      if (n <= 0) break;
+      pos += n;
+      const text = carry + buf.toString("utf8", 0, n);
+      const lines = text.split("\n");
+      carry = lines.pop() ?? "";
+      const committed = pos - Buffer.byteLength(carry, "utf8");
+      conn.transaction(() => {
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          result.linesRead++;
+          const p = parseLine(line);
+          if (!p) {
+            bad++;
+            result.badLines++;
+          }
+          else ctx.write(p);
+        }
+      })();
+      offset = committed;
+    }
+    // Last line without a trailing newline: keep it only if it is complete JSON,
+    // otherwise Claude Code is probably still writing it and we pick it up next time.
+    if (carry.trim()) {
+      const p = parseLine(carry);
+      if (p) {
+        result.linesRead++;
+        conn.transaction(() => ctx.write(p))();
+        offset = st.size;
+      }
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  conn
+    .prepare(
+      `INSERT INTO files(path, source_id, session_id, size, mtime_ms, byte_offset, bad_lines)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(path) DO UPDATE SET source_id = excluded.source_id, session_id = excluded.session_id,
+         size = excluded.size, mtime_ms = excluded.mtime_ms, byte_offset = excluded.byte_offset, bad_lines = excluded.bad_lines`
+    )
+    .run(file, src.id, sessionId, st.size, mtime, offset, bad);
+  if (ctx.used) touched.add(sessionId);
+}
+
+/** Writes parsed lines for one session file, creating the project and session rows on demand. */
+class SessionWriter {
+  used = false;
+  private ensured = false;
+  constructor(private sessionId: string, private folder: string) {}
+
+  write(p: ParsedLine) {
+    const conn = db();
+    if (p.type === "skip") return;
+
+    if (p.type === "title") {
+      this.ensure();
+      conn.prepare("UPDATE sessions SET ai_title = ? WHERE id = ?").run(p.title, this.sessionId);
+      return;
+    }
+    if (p.type === "summary") {
+      this.ensure();
+      conn.prepare("UPDATE sessions SET summary = ? WHERE id = ?").run(p.summary, this.sessionId);
+      return;
+    }
+    if (p.type === "context") {
+      this.ensure(p.cwd, p.gitBranch);
+      return;
+    }
+
+    this.ensure(p.cwd, p.gitBranch);
+    const ins = conn.prepare(
+      `INSERT OR IGNORE INTO messages(id, uuid, session_id, parent_uuid, role, kind, text, tool_name, tool_use_id, is_error, is_sidechain, ts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const b of p.blocks) {
+      // Unique per session, so a resumed session keeps its full context and
+      // the same file found in two sources is stored once.
+      ins.run(
+        `${this.sessionId}:${p.uuid}:${b.index}`,
+        p.uuid,
+        this.sessionId,
+        p.parentUuid,
+        p.role,
+        b.kind,
+        b.text,
+        b.toolName ?? null,
+        b.toolUseId ?? null,
+        b.isError ? 1 : 0,
+        p.isSidechain ? 1 : 0,
+        p.ts
+      );
+    }
+  }
+
+  /**
+   * Make sure the session row exists. The project comes from the first `cwd` seen;
+   * until one appears, the folder name is decoded as a best guess.
+   */
+  private ensure(cwd?: string, branch?: string) {
+    this.used = true;
+    const conn = db();
+    if (this.ensured && !cwd) return;
+
+    const existing = conn.prepare("SELECT project_id, git_branch FROM sessions WHERE id = ?").get(this.sessionId) as
+      | { project_id: string; git_branch: string | null }
+      | undefined;
+    const guessed = existing && conn.prepare("SELECT cwd FROM projects WHERE id = ?").get(existing.project_id) as
+      | { cwd: string }
+      | undefined;
+    const projectIsGuess = guessed?.cwd.startsWith("?");
+
+    if (existing && !(cwd && projectIsGuess)) {
+      if (branch && !existing.git_branch) {
+        conn.prepare("UPDATE sessions SET git_branch = ? WHERE id = ?").run(branch, this.sessionId);
+      }
+      this.ensured = true;
+      return;
+    }
+
+    const realCwd = cwd ?? "?" + guessCwd(this.folder);
+    const projectId = crypto.createHash("sha1").update(realCwd).digest("hex").slice(0, 12);
+    conn
+      .prepare("INSERT OR IGNORE INTO projects(id, cwd, name) VALUES (?, ?, ?)")
+      .run(projectId, realCwd, path.basename(realCwd.replace(/^\?/, "")) || realCwd);
+    if (existing) {
+      conn.prepare("UPDATE sessions SET project_id = ? WHERE id = ?").run(projectId, this.sessionId);
+    } else {
+      conn
+        .prepare("INSERT INTO sessions(id, project_id, git_branch) VALUES (?, ?, ?)")
+        .run(this.sessionId, projectId, branch ?? null);
+    }
+    this.ensured = true;
+  }
+}
+
+/** "-Users-me-code-app" → "/Users/me/code/app". Lossy (dashes in names), so only a fallback. */
+function guessCwd(folder: string): string {
+  const base = path.basename(folder);
+  return base.startsWith("-") ? base.replace(/-/g, "/") : base;
+}
+
+/** Recompute titles, counts and times for the sessions that changed, then their projects. */
+function refreshStats(sessionIds: string[]) {
+  if (!sessionIds.length) return;
+  const conn = db();
+  const upd = conn.prepare(`
+    UPDATE sessions SET
+      started_at    = (SELECT MIN(ts) FROM messages WHERE session_id = @id),
+      ended_at      = (SELECT MAX(ts) FROM messages WHERE session_id = @id),
+      message_count = (SELECT COUNT(DISTINCT uuid) FROM messages WHERE session_id = @id AND kind IN ('prompt','text')),
+      prompt_count  = (SELECT COUNT(DISTINCT uuid) FROM messages WHERE session_id = @id AND kind = 'prompt' AND is_sidechain = 0),
+      title = COALESCE(ai_title, summary,
+        (SELECT substr(text, 1, 140) FROM messages
+          WHERE session_id = @id AND kind = 'prompt' AND is_sidechain = 0 ORDER BY ts, rowid LIMIT 1))
+    WHERE id = @id`);
+  conn.transaction(() => {
+    for (const id of sessionIds) upd.run({ id });
+    conn.exec(`
+      UPDATE projects SET last_activity = (SELECT MAX(ended_at) FROM sessions WHERE project_id = projects.id);
+      DELETE FROM sessions WHERE message_count = 0 AND NOT EXISTS (SELECT 1 FROM messages WHERE session_id = sessions.id);
+      DELETE FROM projects WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE project_id = projects.id);
+    `);
+  })();
+}

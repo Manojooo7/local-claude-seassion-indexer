@@ -1,0 +1,131 @@
+import "server-only";
+import { db, getMeta } from "./db";
+
+export type ProjectRow = { id: string; cwd: string; name: string; last_activity: number | null; sessions: number };
+export type SessionRow = {
+  id: string;
+  project_id: string;
+  project_name: string;
+  project_cwd: string;
+  title: string | null;
+  git_branch: string | null;
+  started_at: number | null;
+  ended_at: number | null;
+  message_count: number;
+  prompt_count: number;
+};
+export type MessageRow = {
+  rowid: number;
+  uuid: string;
+  role: string;
+  kind: string;
+  text: string;
+  tool_name: string | null;
+  tool_use_id: string | null;
+  is_error: number;
+  is_sidechain: number;
+  ts: number | null;
+};
+
+const SESSION_COLS = `s.id, s.project_id, p.name AS project_name, p.cwd AS project_cwd, s.title, s.git_branch,
+  s.started_at, s.ended_at, s.message_count, s.prompt_count`;
+
+export function listProjects(): ProjectRow[] {
+  return db()
+    .prepare(
+      `SELECT p.*, (SELECT COUNT(*) FROM sessions s WHERE s.project_id = p.id) AS sessions
+       FROM projects p ORDER BY last_activity DESC NULLS LAST`
+    )
+    .all() as ProjectRow[];
+}
+
+export function getProject(id: string): ProjectRow | undefined {
+  return db()
+    .prepare(`SELECT p.*, (SELECT COUNT(*) FROM sessions s WHERE s.project_id = p.id) AS sessions FROM projects p WHERE id = ?`)
+    .get(id) as ProjectRow | undefined;
+}
+
+export function recentSessions(limit = 50, projectId?: string): SessionRow[] {
+  const where = projectId ? "WHERE s.project_id = ?" : "";
+  const args = projectId ? [projectId, limit] : [limit];
+  return db()
+    .prepare(
+      `SELECT ${SESSION_COLS} FROM sessions s JOIN projects p ON p.id = s.project_id
+       ${where} ORDER BY s.ended_at DESC NULLS LAST LIMIT ?`
+    )
+    .all(...args) as SessionRow[];
+}
+
+export function getSession(id: string): SessionRow | undefined {
+  return db()
+    .prepare(`SELECT ${SESSION_COLS} FROM sessions s JOIN projects p ON p.id = s.project_id WHERE s.id = ?`)
+    .get(id) as SessionRow | undefined;
+}
+
+export function sessionMessages(id: string): MessageRow[] {
+  return db()
+    .prepare(
+      `SELECT rowid, uuid, role, kind, text, tool_name, tool_use_id, is_error, is_sidechain, ts
+       FROM messages WHERE session_id = ? ORDER BY ts, rowid`
+    )
+    .all(id) as MessageRow[];
+}
+
+export type SearchHit = SessionRow & { uuid: string; kind: string; snippet: string; ts: number | null };
+
+// Snippet markers that can never appear in JSON-decoded text from the logs' visible content.
+export const MARK_START = "\u0002";
+export const MARK_END = "\u0003";
+
+/**
+ * Full-text search. Each word is quoted, so FTS syntax in user input is treated as plain text;
+ * a trailing * on a word keeps prefix matching.
+ */
+export function search(q: string, opts: { projectId?: string; includeTools?: boolean; limit?: number } = {}): SearchHit[] {
+  const terms = q
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => {
+      const prefix = t.endsWith("*");
+      const word = (prefix ? t.slice(0, -1) : t).replace(/"/g, '""');
+      return word ? `"${word}"${prefix ? "*" : ""}` : "";
+    })
+    .filter(Boolean);
+  if (!terms.length) return [];
+
+  const kinds = opts.includeTools
+    ? `('prompt','text','thinking','tool_use','tool_result')`
+    : `('prompt','text')`;
+  const args: (string | number)[] = [terms.join(" ")];
+  let extra = "";
+  if (opts.projectId) {
+    extra = "AND s.project_id = ?";
+    args.push(opts.projectId);
+  }
+  args.push(opts.limit ?? 100);
+
+  return db()
+    .prepare(
+      `SELECT ${SESSION_COLS}, m.uuid, m.kind, m.ts,
+         snippet(messages_fts, 0, '${MARK_START}', '${MARK_END}', '…', 16) AS snippet
+       FROM messages_fts
+       JOIN messages m ON m.rowid = messages_fts.rowid
+       JOIN sessions s ON s.id = m.session_id
+       JOIN projects p ON p.id = s.project_id
+       WHERE messages_fts MATCH ? AND m.kind IN ${kinds} ${extra}
+       ORDER BY bm25(messages_fts) LIMIT ?`
+    )
+    .all(...args) as SearchHit[];
+}
+
+export function stats() {
+  const conn = db();
+  const one = (sql: string) => (conn.prepare(sql).get() as { n: number }).n;
+  const last = getMeta("lastIngest");
+  return {
+    projects: one("SELECT COUNT(*) AS n FROM projects"),
+    sessions: one("SELECT COUNT(*) AS n FROM sessions"),
+    messages: one("SELECT COUNT(*) AS n FROM messages"),
+    lastIngest: last ? (JSON.parse(last) as { at: number; ms: number; errors: string[] }) : null,
+  };
+}
