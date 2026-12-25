@@ -31,6 +31,11 @@ export function ingestAll(): Promise<IngestResult> {
   return g.__ingestRunning;
 }
 
+/** Resolves once no scan is running, so a delete cannot race with a scan writing the same rows. */
+export async function ingestIdle(): Promise<void> {
+  while (g.__ingestRunning) await g.__ingestRunning.catch(() => undefined);
+}
+
 async function runIngest(): Promise<IngestResult> {
   const started = Date.now();
   const cfg = readConfig();
@@ -115,6 +120,8 @@ type FileRow = { size: number; mtime_ms: number; byte_offset: number; bad_lines:
 function ingestFile(src: Source, job: FileJob, projectDir: string, result: IngestResult, touched: Set<string>) {
   const { file, sessionId } = job;
   const conn = db();
+  // Deleted by the user: leave it out of the index even though the log is still there.
+  if (conn.prepare("SELECT 1 FROM deleted_sessions WHERE id = ?").get(sessionId)) return;
   const st = fs.statSync(file);
   const mtime = Math.floor(st.mtimeMs);
   const row = conn.prepare("SELECT size, mtime_ms, byte_offset, bad_lines FROM files WHERE path = ?").get(file) as

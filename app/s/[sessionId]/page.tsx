@@ -11,6 +11,7 @@ import {
   GitBranch,
   MessageSquare,
   Timer,
+  Trash2,
 } from "lucide-react";
 import { getSession, sessionOutline, blockTexts } from "@/lib/queries";
 import {
@@ -29,6 +30,8 @@ import { duration, plural, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Block } from "@/components/session-blocks";
 import { CopyButton } from "@/components/copy-button";
+import { ConfirmAction } from "@/components/confirm-action";
+import { deleteSession } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 
 type Search = { thinking?: string; meta?: string; page?: string; at?: string; block?: string };
@@ -198,6 +201,27 @@ export default async function SessionPage({
               label="Copy resume command"
               text={`cd ${JSON.stringify(session.project_cwd.replace(/^\?/, ""))} && claude --resume ${session.id}`}
             />
+            <ConfirmAction
+              action={deleteSession.bind(null, session.id)}
+              title="Delete this session from the index?"
+              confirmLabel="Delete session"
+              className="text-muted-foreground hover:text-destructive"
+              description={
+                <>
+                  <p>
+                    Its messages and subagent messages are removed from search and from this app. The original .jsonl log
+                    is not touched, and Claude Code can still resume it.
+                  </p>
+                  <p>
+                    Scans will not add it back while the log exists. You can restore it under Settings → Deleted
+                    sessions.
+                  </p>
+                </>
+              }
+            >
+              <Trash2 />
+              Delete
+            </ConfirmAction>
           </div>
         </div>
       </header>

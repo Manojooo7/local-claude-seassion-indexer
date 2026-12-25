@@ -1,8 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { readConfig, writeConfig, detectSource, expandHome, newId } from "@/lib/config";
-import { ingestAll } from "@/lib/ingest";
+import { ingestAll, ingestIdle } from "@/lib/ingest";
+import * as forget from "@/lib/forget";
+import { db } from "@/lib/db";
 
 export type FormState = { ok?: string; error?: string };
 
@@ -46,11 +49,48 @@ export async function toggleSource(id: string) {
   revalidatePath("/", "layout");
 }
 
-/** Stops scanning the folder. Sessions already indexed stay, because the index is the backup. */
+/**
+ * Stops scanning the folder. Sessions already indexed stay, because the index is the backup;
+ * Settings then lists the folder under "Removed folders" so its sessions can be forgotten.
+ */
 export async function removeSource(id: string) {
   const cfg = readConfig();
+  const src = cfg.sources.find((s) => s.id === id);
+  if (src) forget.rememberRemovedSource(src);
   cfg.sources = cfg.sources.filter((s) => s.id !== id);
   writeConfig(cfg);
+  revalidatePath("/", "layout");
+}
+
+/** Deletes every session indexed only from a removed folder. The folder's logs are not touched. */
+export async function forgetSource(id: string): Promise<FormState> {
+  await ingestIdle();
+  let n: number;
+  try {
+    n = forget.forgetSource(id);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/", "layout");
+  // The folder's row disappears, so report the result on the page rather than in the row.
+  redirect(`/settings?forgot=${n}`);
+}
+
+/** Deletes one session from the index and keeps later scans from adding it back. Its log is not touched. */
+export async function deleteSession(id: string) {
+  await ingestIdle();
+  const projectId = (db().prepare("SELECT project_id FROM sessions WHERE id = ?").get(id) as { project_id: string } | undefined)
+    ?.project_id;
+  forget.deleteSession(id);
+  revalidatePath("/", "layout");
+  const projectLeft = projectId && db().prepare("SELECT 1 FROM projects WHERE id = ?").get(projectId);
+  redirect(projectLeft ? `/p/${projectId}?deleted=1` : "/?deleted=1");
+}
+
+/** Lets scans index a deleted session again, and scans now so it shows up if its log still exists. */
+export async function restoreSession(id: string) {
+  forget.restoreSession(id);
+  await ingestAll();
   revalidatePath("/", "layout");
 }
 

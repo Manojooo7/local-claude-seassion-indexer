@@ -4,12 +4,14 @@ import { FolderSearch } from "lucide-react";
 import { recentSessions, stats } from "@/lib/queries";
 import { ago, plural } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
+import { DeletedNotice } from "@/components/deleted-notice";
 import { SessionList } from "@/components/session-list";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   await connection();
+  const { deleted } = await searchParams;
   const s = stats();
   const sessions = recentSessions(100);
   return (
@@ -18,6 +20,7 @@ export default async function Home() {
         title="Recent sessions"
         description={`${plural(s.sessions, "session")} in ${plural(s.projects, "project")} · last scan ${ago(s.lastIngest?.at)}`}
       />
+      {deleted && <DeletedNotice />}
       {sessions.length ? (
         <SessionList sessions={sessions} />
       ) : (

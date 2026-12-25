@@ -2,7 +2,7 @@
 // config.json and indexes everything before the server starts.
 import fs from "node:fs";
 import path from "node:path";
-import { E2E_ROOT, E2E_HOME, E2E_LOGS, BIG, EXTRA } from "./paths";
+import { E2E_ROOT, E2E_HOME, E2E_LOGS, BIG, EXTRA, DOOMED } from "./paths";
 
 process.env.CLAUDE_HISTORY_HOME = E2E_HOME;
 
@@ -24,6 +24,16 @@ for (let i = 0; i < 200; i++) {
 big.push(JSON.stringify({ type: "ai-title", aiTitle: "Long session", sessionId: BIG }));
 fs.mkdirSync(path.join(E2E_LOGS, "big", "-Users-demo-big"), { recursive: true });
 fs.writeFileSync(path.join(E2E_LOGS, "big", "-Users-demo-big", `${BIG}.jsonl`), big.join("\n") + "\n");
+
+// A session of its own for the delete test, so deleting it leaves the others alone.
+fs.mkdirSync(path.join(E2E_LOGS, "big", "-Users-demo-doomed"), { recursive: true });
+fs.writeFileSync(
+  path.join(E2E_LOGS, "big", "-Users-demo-doomed", `${DOOMED}.jsonl`),
+  [
+    line(DOOMED, "/Users/demo/doomed", "user", "d1", "2026-11-10T08:00:00Z", "Try out a throwaway idea"),
+    line(DOOMED, "/Users/demo/doomed", "assistant", "d2", "2026-11-10T08:00:10Z", [{ type: "text", text: "Sketched it." }]),
+  ].join("\n") + "\n"
+);
 
 // A folder that is not configured yet; the settings test adds it.
 fs.mkdirSync(path.join(E2E_LOGS, "extra", "-Users-demo-extra"), { recursive: true });
