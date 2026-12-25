@@ -49,6 +49,8 @@ A session that appears in several folders is stored once.
   Settings), and whenever you click **Rescan now**.
 - It is incremental: unchanged files are skipped, and a file that grew is read
   from where the last scan stopped.
+- Subagent logs (`<session>/subagents/*.jsonl`) are indexed into their session and
+  shown behind **Show system & subagents**.
 - Lines it can't parse are counted and skipped. The log format is not an official
   API, so the parser keeps what it recognises and ignores the rest.
 - From the command line: `npm run ingest`.

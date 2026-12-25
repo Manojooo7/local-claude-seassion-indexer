@@ -54,21 +54,34 @@ async function runIngest(): Promise<IngestResult> {
       continue;
     }
     for (const dir of found.dirs) {
-      let names: string[] = [];
+      let entries: fs.Dirent[] = [];
       try {
-        names = fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl"));
+        entries = fs.readdirSync(dir, { withFileTypes: true });
       } catch (e) {
         result.errors.push(`${dir}: ${(e as Error).message}`);
         continue;
       }
-      for (const name of names) {
+      const jobs: FileJob[] = [];
+      for (const e of entries) {
+        if (e.isFile() && e.name.endsWith(".jsonl")) {
+          // The file name is the session id; the file is the session.
+          jobs.push({ file: path.join(dir, e.name), sessionId: path.basename(e.name, ".jsonl"), subagent: false });
+        } else if (e.isDirectory()) {
+          // Subagent logs live next to the session: <sessionId>/subagents/*.jsonl
+          // (also accept .jsonl directly in <sessionId>/). They belong to that session.
+          for (const f of subagentFiles(path.join(dir, e.name))) {
+            jobs.push({ file: f, sessionId: e.name, subagent: true });
+          }
+        }
+      }
+      for (const job of jobs) {
         result.filesSeen++;
         try {
-          ingestFile(src, path.join(dir, name), result, touched);
+          ingestFile(src, job, dir, result, touched);
           // Give the server a chance to answer requests between files during a long first scan.
           await new Promise((r) => setImmediate(r));
         } catch (e) {
-          result.errors.push(`${name}: ${(e as Error).message}`);
+          result.errors.push(`${path.basename(job.file)}: ${(e as Error).message}`);
         }
       }
     }
@@ -81,9 +94,26 @@ async function runIngest(): Promise<IngestResult> {
   return result;
 }
 
+type FileJob = { file: string; sessionId: string; subagent: boolean };
+
+function subagentFiles(sessionDir: string): string[] {
+  const out: string[] = [];
+  for (const sub of [sessionDir, path.join(sessionDir, "subagents")]) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(sub);
+    } catch {
+      continue;
+    }
+    for (const n of names) if (n.endsWith(".jsonl")) out.push(path.join(sub, n));
+  }
+  return out;
+}
+
 type FileRow = { size: number; mtime_ms: number; byte_offset: number; bad_lines: number };
 
-function ingestFile(src: Source, file: string, result: IngestResult, touched: Set<string>) {
+function ingestFile(src: Source, job: FileJob, projectDir: string, result: IngestResult, touched: Set<string>) {
+  const { file, sessionId } = job;
   const conn = db();
   const st = fs.statSync(file);
   const mtime = Math.floor(st.mtimeMs);
@@ -101,9 +131,7 @@ function ingestFile(src: Source, file: string, result: IngestResult, touched: Se
   }
 
   result.filesRead++;
-  // The file name is the session id; the file is the session.
-  const sessionId = path.basename(file, ".jsonl");
-  const ctx = new SessionWriter(sessionId, path.dirname(file));
+  const ctx = new SessionWriter(sessionId, projectDir, job.subagent);
 
   const fd = fs.openSync(file, "r");
   try {
@@ -161,12 +189,15 @@ function ingestFile(src: Source, file: string, result: IngestResult, touched: Se
 class SessionWriter {
   used = false;
   private ensured = false;
-  constructor(private sessionId: string, private folder: string) {}
+  /** `subagent`: lines come from a subagent log, so they are always side-chain messages. */
+  constructor(private sessionId: string, private folder: string, private subagent = false) {}
 
   write(p: ParsedLine) {
     const conn = db();
     if (p.type === "skip") return;
 
+    // A subagent's own title or summary must not replace the session's.
+    if (this.subagent && (p.type === "title" || p.type === "summary")) return;
     if (p.type === "title") {
       this.ensure();
       conn.prepare("UPDATE sessions SET ai_title = ? WHERE id = ?").run(p.title, this.sessionId);
@@ -201,7 +232,7 @@ class SessionWriter {
         b.toolName ?? null,
         b.toolUseId ?? null,
         b.isError ? 1 : 0,
-        p.isSidechain ? 1 : 0,
+        p.isSidechain || this.subagent ? 1 : 0,
         p.ts
       );
     }
@@ -262,7 +293,7 @@ function refreshStats(sessionIds: string[]) {
     UPDATE sessions SET
       started_at    = (SELECT MIN(ts) FROM messages WHERE session_id = @id),
       ended_at      = (SELECT MAX(ts) FROM messages WHERE session_id = @id),
-      message_count = (SELECT COUNT(DISTINCT uuid) FROM messages WHERE session_id = @id AND kind IN ('prompt','text')),
+      message_count = (SELECT COUNT(DISTINCT uuid) FROM messages WHERE session_id = @id AND kind IN ('prompt','text') AND is_sidechain = 0),
       prompt_count  = (SELECT COUNT(DISTINCT uuid) FROM messages WHERE session_id = @id AND kind = 'prompt' AND is_sidechain = 0),
       title = COALESCE(ai_title, summary,
         (SELECT substr(text, 1, 140) FROM messages
