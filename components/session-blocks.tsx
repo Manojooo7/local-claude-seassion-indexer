@@ -70,7 +70,7 @@ export function Block({ b, text, result, resultText, target, sidechain, clean }:
           <summary className="px-3 py-2">
             <ChevronRight className={chevron} />
             <Icon className="size-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate font-mono text-xs">{toolLabel(b.tool_name ?? "tool", text)}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-xs">{clean(toolLabel(b.tool_name ?? "tool", text))}</span>
             {result?.is_error ? <Badge variant="destructive">Error</Badge> : null}
             {!result && <span className="text-xs text-muted-foreground">no result</span>}
           </summary>
