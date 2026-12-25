@@ -28,7 +28,7 @@ npx playwright install chromium          # once, for the e2e tests
 Run it against the sample logs so your own history stays out of the way:
 
 ```bash
-CLAUDE_HISTORY_HOME=/tmp/ch-dev npm run dev        # http://127.0.0.1:3210
+SESSIONDEX_HOME=/tmp/ch-dev npm run dev        # http://127.0.0.1:3210
 # then add <repo>/fixtures/projects in Settings
 ```
 
@@ -44,7 +44,7 @@ npm run test:e2e       # Playwright: the built app in Chromium
 ```
 
 The e2e tests build the app, start it on port 3311 with data in your temp
-folder, and never touch `~/.claude-history`.
+folder, and never touch `~/.sessiondex`.
 
 ## Where things go
 

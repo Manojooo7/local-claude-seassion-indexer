@@ -1,8 +1,8 @@
 import os from "node:os";
 import path from "node:path";
 
-/** Everything the e2e server reads and writes lives here, never in your real ~/.claude-history. */
-export const E2E_ROOT = path.join(os.tmpdir(), "claude-history-e2e");
+/** Everything the e2e server reads and writes lives here, never in your real ~/.sessiondex. */
+export const E2E_ROOT = path.join(os.tmpdir(), "sessiondex-e2e");
 export const E2E_HOME = path.join(E2E_ROOT, "data");
 export const E2E_LOGS = path.join(E2E_ROOT, "logs");
 export const E2E_PORT = 3311;

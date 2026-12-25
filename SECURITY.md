@@ -1,6 +1,6 @@
 # Security
 
-Claude History handles sensitive data: your Claude Code sessions, which include
+Sessiondex handles sensitive data: your Claude Code sessions, which include
 code, file contents, command output and often secrets. Security and privacy
 problems are taken seriously.
 
@@ -29,7 +29,7 @@ Anything that breaks the promises in [docs/privacy.md](docs/privacy.md), for exa
 
 ## Out of scope
 
-- Someone with access to your user account reading `~/.claude-history/index.db`.
+- Someone with access to your user account reading `~/.sessiondex/index.db`.
   It's stored like `~/.claude` itself; use disk encryption.
 - Running the app on a non-localhost address or behind a public proxy. It has no
   login and refuses such requests on purpose.

@@ -1,14 +1,14 @@
 # Privacy
 
 Your Claude Code history holds your code, your files, command output and often
-secrets. Claude History is built so that none of it leaves your computer. This page
+secrets. Sessiondex is built so that none of it leaves your computer. This page
 says exactly what it reads, what it writes and what it sends, how each promise is
 enforced, and how to check it yourself.
 
 ## In short
 
 - It reads the folders you add in Settings, and nothing else.
-- It writes only to its own folder, `~/.claude-history/`.
+- It writes only to its own folder, `~/.sessiondex/`.
 - It sends nothing to any server: no telemetry, no analytics, no crash reports, and
   no web fonts, scripts or images from other sites.
 - It answers only requests from your own computer.
@@ -27,7 +27,7 @@ already contain.
 
 ## What it writes
 
-Only `~/.claude-history/` (or the folder in `CLAUDE_HISTORY_HOME`):
+Only `~/.sessiondex/` (or the folder in `SESSIONDEX_HOME`):
 
 | File | Contents |
 |---|---|

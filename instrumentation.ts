@@ -12,9 +12,9 @@ export async function register() {
   const scan = async () => {
     try {
       const r = await ingestAll();
-      if (r.filesRead) console.log(`[claude-history] indexed ${r.filesRead} changed files in ${r.ms} ms`);
+      if (r.filesRead) console.log(`[sessiondex] indexed ${r.filesRead} changed files in ${r.ms} ms`);
     } catch (e) {
-      console.error("[claude-history] scan failed:", e);
+      console.error("[sessiondex] scan failed:", e);
     }
   };
   // When auto-scan is off (0), keep checking the setting so turning it back on works without a restart.

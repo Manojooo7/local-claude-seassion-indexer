@@ -80,17 +80,17 @@ CREATE TABLE IF NOT EXISTS deleted_sessions (
 );
 `;
 
-const g = globalThis as unknown as { __claudeHistoryDb?: Database.Database };
+const g = globalThis as unknown as { __sessiondexDb?: Database.Database };
 
 /** One shared connection per process (survives Next.js hot reloads). */
 export function db(): Database.Database {
-  if (!g.__claudeHistoryDb) {
+  if (!g.__sessiondexDb) {
     fs.mkdirSync(dataHome(), { recursive: true });
     const conn = new Database(path.join(dataHome(), "index.db"));
     conn.exec(SCHEMA);
-    g.__claudeHistoryDb = conn;
+    g.__sessiondexDb = conn;
   }
-  return g.__claudeHistoryDb;
+  return g.__sessiondexDb;
 }
 
 export function getMeta(key: string): string | undefined {

@@ -5,10 +5,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "claude-history-test-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sessiondex-test-"));
 const home = path.join(tmp, "data");
 const logs = path.join(tmp, "logs");
-process.env.CLAUDE_HISTORY_HOME = home; // must be set before the modules below are loaded
+process.env.SESSIONDEX_HOME = home; // must be set before the modules below are loaded
 
 const STRIPE = "11111111-aaaa-4aaa-8aaa-000000000001";
 const BLOG = "22222222-bbbb-4bbb-8bbb-000000000002";

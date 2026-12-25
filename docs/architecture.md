@@ -1,6 +1,6 @@
 # Architecture
 
-Claude History is a single Next.js app that runs on your computer. One Node.js
+Sessiondex is a single Next.js app that runs on your computer. One Node.js
 process reads Claude Code's log files, keeps a SQLite index of them, and renders
 pages from that index. There is no separate backend, no database server and no
 client-side data fetching.
@@ -9,8 +9,8 @@ client-side data fetching.
 flowchart LR
   subgraph disk["Your disk"]
     logs[".jsonl session logs<br/>~/.claude/projects, backups…"]
-    cfg["~/.claude-history/config.json"]
-    idx[("~/.claude-history/index.db<br/>SQLite + FTS5")]
+    cfg["~/.sessiondex/config.json"]
+    idx[("~/.sessiondex/index.db<br/>SQLite + FTS5")]
   end
   subgraph proc["Node.js process (127.0.0.1:3210)"]
     ingest["Indexer<br/>lib/ingest.ts + lib/parser.ts"]

@@ -16,9 +16,38 @@ export type Config = {
   autoScanSeconds: number; // 0 turns background rescans off
 };
 
-/** Where the app keeps config.json and index.db. Override with CLAUDE_HISTORY_HOME. */
+export const DEFAULT_HOME = "~/.sessiondex";
+/** The folder used before the app was renamed to Sessiondex. Moved to DEFAULT_HOME on first start. */
+export const LEGACY_HOME = "~/.claude-history";
+
+let resolvedHome: string | undefined;
+
+/**
+ * Where the app keeps config.json and index.db. Override with SESSIONDEX_HOME
+ * (CLAUDE_HISTORY_HOME, the old name, still works).
+ */
 export function dataHome(): string {
-  return expandHome(process.env.CLAUDE_HISTORY_HOME || "~/.claude-history");
+  const fromEnv = process.env.SESSIONDEX_HOME || process.env.CLAUDE_HISTORY_HOME;
+  if (fromEnv) return expandHome(fromEnv);
+  resolvedHome ??= migrateLegacyHome(expandHome(DEFAULT_HOME), expandHome(LEGACY_HOME));
+  return resolvedHome;
+}
+
+/**
+ * Move the old data folder to its new name, once. The index can hold sessions whose
+ * .jsonl logs are already gone, so this never starts an empty folder while the old
+ * one still has data: if the move fails, keep using the old folder.
+ */
+export function migrateLegacyHome(home: string, legacy: string): string {
+  if (fs.existsSync(home) || !fs.existsSync(legacy)) return home;
+  try {
+    fs.renameSync(legacy, home);
+    console.log(`[sessiondex] moved your data from ${legacy} to ${home}`);
+    return home;
+  } catch (e) {
+    console.warn(`[sessiondex] could not move ${legacy} to ${home}, still using ${legacy}:`, e);
+    return legacy;
+  }
 }
 
 export function expandHome(p: string): string {

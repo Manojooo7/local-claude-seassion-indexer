@@ -23,7 +23,7 @@ labels: bug
 - OS:
 - Node.js (`node -v`):
 - Claude Code (`claude --version`):
-- Claude History commit (`git rev-parse --short HEAD`):
+- Sessiondex commit (`git rev-parse --short HEAD`):
 
 **Scan output** (optional: the result of `npm run ingest`, with paths you'd
 rather not share removed)
