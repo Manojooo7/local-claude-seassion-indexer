@@ -68,6 +68,17 @@ passwords, private keys and `user:password@` URLs are masked when shown. This is
 pattern-based, so treat it as a safety net rather than a guarantee. The index
 itself stores the logs unchanged, so keep `index.db` as private as `~/.claude`.
 
+## Tests
+
+```bash
+npm test            # parser, redaction, paging, and a full ingest of fixtures/
+npm run typecheck
+```
+
+They also run on every push and pull request (`.github/workflows/ci.yml`).
+If Claude Code changes its log format, add a sample line to `fixtures/` and a test
+in `tests/` before changing the parser.
+
 ## Layout
 
 ```
@@ -79,6 +90,8 @@ lib/parser.ts        one .jsonl line → rows
 lib/ingest.ts        scanning and incremental indexing
 lib/queries.ts       read queries and search
 lib/redact.ts        secret masking for display
+lib/turns.ts         grouping blocks into turns, and paging
+tests/               node:test suites (run with npm test)
 proxy.ts             localhost-only guard
 instrumentation.ts   startup scan and auto-rescan
 fixtures/            sample logs to try it without real data
