@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { E2E_ROOT, E2E_HOME, E2E_LOGS, BIG, EXTRA, DOOMED } from "./paths";
 
-process.env.CLAUDE_HISTORY_HOME = E2E_HOME;
+process.env.SESSIONDEX_HOME = E2E_HOME;
 
 fs.rmSync(E2E_ROOT, { recursive: true, force: true });
 fs.mkdirSync(E2E_HOME, { recursive: true });

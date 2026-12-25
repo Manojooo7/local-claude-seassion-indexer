@@ -1,5 +1,5 @@
 {
-  "name": "claude-history",
+  "name": "sessiondex",
   "version": "0.1.0",
   "private": true,
   "description": "A local, private browser and full-text search for your Claude Code session history.",

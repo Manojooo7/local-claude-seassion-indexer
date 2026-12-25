@@ -1,9 +1,9 @@
-# Claude History
+# Sessiondex
 
 A local, private browser and search for your Claude Code session history.
 
 Claude Code saves every session as a `.jsonl` log under `~/.claude/projects`, and
-deletes logs older than 30 days by default. Claude History reads those logs, keeps
+deletes logs older than 30 days by default. Sessiondex reads those logs, keeps
 its own searchable copy in one SQLite file on your machine, and lets you browse
 them by project, read a session as a conversation, and search everything you and
 Claude ever wrote.
@@ -12,7 +12,7 @@ Claude ever wrote.
 on `127.0.0.1` only, never changes your logs, and its pages are not allowed to load
 anything from the internet. [How that is enforced and tested →](docs/privacy.md)
 
-![A session in Claude History](docs/images/session.png)
+![A session in Sessiondex](docs/images/session.png)
 
 ## What it does
 
@@ -45,7 +45,7 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
 - **It doesn't send anything anywhere.** No telemetry, no update checks while
   running, no crash reports, no fonts or scripts from a CDN.
 - **It doesn't change or delete your logs.** It opens them read-only. Its own data is
-  in `~/.claude-history/` and nowhere else.
+  in `~/.sessiondex/` and nowhere else.
 - **It isn't a server for other people.** It answers only requests addressed to
   `localhost`. Don't put it behind a public proxy: it has no login.
 - **It doesn't talk to Claude.** It doesn't call any AI API, doesn't need an API key,
@@ -64,8 +64,8 @@ You need [Node.js](https://nodejs.org) 20.9 or newer. Nothing else: SQLite runs
 inside the app, so there's no database to install or start.
 
 ```bash
-git clone https://github.com/Manojooo7/local-claude-seassion-indexer.git claude-history
-cd claude-history
+git clone https://github.com/Manojooo7/local-claude-seassion-indexer.git sessiondex
+cd sessiondex
 npm install
 npm run build
 npm start            # open http://127.0.0.1:3210
@@ -84,10 +84,14 @@ You don't need to install or run a database. SQLite is a library inside the
 
 | File | What |
 |---|---|
-| `~/.claude-history/config.json` | Your folders and preferences |
-| `~/.claude-history/index.db` | The index: every message, searchable |
+| `~/.sessiondex/config.json` | Your folders and preferences |
+| `~/.sessiondex/index.db` | The index: every message, searchable |
 
-Set `CLAUDE_HISTORY_HOME=/some/folder` to keep them somewhere else.
+Set `SESSIONDEX_HOME=/some/folder` to keep them somewhere else.
+
+**Coming from Claude History?** That was this app's old name. On first start,
+Sessiondex moves `~/.claude-history` to `~/.sessiondex` with everything in it,
+including sessions whose original logs are gone. `CLAUDE_HISTORY_HOME` still works.
 
 The index keeps every message it has read. Claude Code deletes old logs after
 `cleanupPeriodDays` (30 by default), but your history stays here. To start over,
@@ -117,7 +121,7 @@ A session that appears in several folders is stored once.
 Want to look around without your own history first? Point it at the sample logs:
 
 ```bash
-CLAUDE_HISTORY_HOME=/tmp/claude-history-demo npm start
+SESSIONDEX_HOME=/tmp/sessiondex-demo npm start
 # then in Settings add <this folder>/fixtures/projects
 ```
 

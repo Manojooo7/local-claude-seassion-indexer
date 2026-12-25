@@ -15,8 +15,8 @@
 You need [Node.js](https://nodejs.org) 20.9 or newer (check with `node -v`).
 
 ```bash
-git clone https://github.com/Manojooo7/local-claude-seassion-indexer.git claude-history
-cd claude-history
+git clone https://github.com/Manojooo7/local-claude-seassion-indexer.git sessiondex
+cd sessiondex
 npm install
 npm run build
 npm start
@@ -118,33 +118,41 @@ Everything the app saves is in one folder:
 
 | File | What's in it |
 |---|---|
-| `~/.claude-history/config.json` | Your folders and settings |
-| `~/.claude-history/index.db` | The index: every message, tool call and result it has read |
-| `~/.claude-history/index.db-wal`, `-shm` | SQLite's working files, part of the index |
+| `~/.sessiondex/config.json` | Your folders and settings |
+| `~/.sessiondex/index.db` | The index: every message, tool call and result it has read |
+| `~/.sessiondex/index.db-wal`, `-shm` | SQLite's working files, part of the index |
 
 On Windows, `~` is your user folder, such as `C:\Users\you`.
 
-To keep it somewhere else, set `CLAUDE_HISTORY_HOME` before starting:
+To keep it somewhere else, set `SESSIONDEX_HOME` before starting:
 
 ```bash
-CLAUDE_HISTORY_HOME=/path/to/folder npm start
+SESSIONDEX_HOME=/path/to/folder npm start
 ```
+
+**Renamed from Claude History.** Earlier versions kept this folder at
+`~/.claude-history`. On first start, Sessiondex renames it to `~/.sessiondex`,
+so nothing is reindexed and sessions whose logs are gone stay. If both folders
+exist it uses `~/.sessiondex` and leaves the old one alone. If the rename fails
+(for example, an old copy of the app still has the index open on Windows), it
+keeps using `~/.claude-history` and tries again next start. The old
+`CLAUDE_HISTORY_HOME` setting still works; `SESSIONDEX_HOME` wins if both are set.
 
 **The index is a copy of your logs**, including anything sensitive Claude saw:
 file contents, command output, and secrets. Keep it as private as `~/.claude`.
 Don't commit it to git or put it in a shared folder.
 
-**Back up** by stopping the app and copying `~/.claude-history`. Or keep a copy of
+**Back up** by stopping the app and copying `~/.sessiondex`. Or keep a copy of
 `~/.claude/projects` itself and add it as a folder; that works on any computer.
 
-**Move to a new computer**: copy `~/.claude-history` across, or add a copy of the
+**Move to a new computer**: copy `~/.sessiondex` across, or add a copy of the
 old `~/.claude/projects` as a folder in Settings.
 
 **Start over**: stop the app and delete `index.db` (and its `-wal` and `-shm`
 files). It rebuilds from the logs that still exist on the next start. Sessions
 whose logs are gone are lost then, so keep a copy first if you want them.
 
-**Remove the app completely**: delete the app's folder and `~/.claude-history`.
+**Remove the app completely**: delete the app's folder and `~/.sessiondex`.
 Nothing else is installed anywhere.
 
 ## Updating

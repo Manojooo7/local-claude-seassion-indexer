@@ -6,11 +6,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "claude-history-large-"));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sessiondex-large-"));
 const home = path.join(tmp, "data");
 const projects = path.join(tmp, "projects");
 const projectDir = path.join(projects, "-Users-demo-code-big");
-process.env.CLAUDE_HISTORY_HOME = home; // must be set before the modules below are loaded
+process.env.SESSIONDEX_HOME = home; // must be set before the modules below are loaded
 
 // Generating and indexing tens of MB takes a few seconds, more on a slow CI runner than
 // Vitest's 5 s default allows.

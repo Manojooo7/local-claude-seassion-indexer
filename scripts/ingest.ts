@@ -1,4 +1,4 @@
-// CLI: npm run ingest  — scans every enabled source folder into ~/.claude-history/index.db
+// CLI: npm run ingest  — scans every enabled source folder into ~/.sessiondex/index.db
 import { ingestAll } from "../lib/ingest";
 import { readConfig, dataHome } from "../lib/config";
 

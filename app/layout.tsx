@@ -12,7 +12,7 @@ import { SidebarNav } from "@/components/sidebar-nav";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
-export const metadata: Metadata = { title: "Claude History" };
+export const metadata: Metadata = { title: "Sessiondex" };
 
 function Brand() {
   return (
@@ -20,7 +20,7 @@ function Brand() {
       <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
         <History className="size-4" />
       </span>
-      Claude History
+      Sessiondex
     </Link>
   );
 }
