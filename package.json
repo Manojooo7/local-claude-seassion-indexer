@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -H 127.0.0.1 -p 3210",
-    "build": "next build",
-    "start": "next start -H 127.0.0.1 -p 3210",
+    "dev": "node scripts/next.mjs dev -H 127.0.0.1 -p 3210",
+    "build": "node scripts/next.mjs build",
+    "start": "node scripts/next.mjs start -H 127.0.0.1 -p 3210",
     "ingest": "tsx scripts/ingest.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

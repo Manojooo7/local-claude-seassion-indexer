@@ -15,7 +15,7 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `tsx e2e/prepare.ts && next build && next start -H 127.0.0.1 -p ${E2E_PORT}`,
+    command: `tsx e2e/prepare.ts && node scripts/next.mjs build && node scripts/next.mjs start -H 127.0.0.1 -p ${E2E_PORT}`,
     url: `http://127.0.0.1:${E2E_PORT}`,
     env: { CLAUDE_HISTORY_HOME: E2E_HOME },
     reuseExistingServer: false,
