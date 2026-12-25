@@ -1,10 +1,12 @@
 import path from "node:path";
 import { connection } from "next/server";
-import { CircleAlert, CircleCheck, CirclePause, Pause, Play, Trash2 } from "lucide-react";
+import { CircleAlert, CircleCheck, CirclePause, FolderX, Pause, Play, RotateCcw, Trash2 } from "lucide-react";
 import { readConfig, detectSource, expandHome, dataHome } from "@/lib/config";
 import { stats } from "@/lib/queries";
 import { ago, plural, when } from "@/lib/format";
-import { toggleSource, removeSource, savePreferences } from "@/app/actions";
+import { toggleSource, removeSource, savePreferences, forgetSource, restoreSession } from "@/app/actions";
+import { deletedSessions, removedSources } from "@/lib/forget";
+import { ConfirmAction } from "@/components/confirm-action";
 import { PageHeader } from "@/components/page-header";
 import { AddSourceForm } from "@/components/add-source-form";
 import { RescanButton } from "@/components/rescan-button";
@@ -23,14 +25,23 @@ const KIND_LABEL = {
   "not-a-folder": "Not a folder",
 } as const;
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ forgot?: string }> }) {
   await connection();
+  const { forgot } = await searchParams;
   const cfg = readConfig();
   const s = stats();
+  const removed = removedSources();
+  const deleted = deletedSessions();
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 md:px-8">
       <PageHeader title="Settings" description="Everything here is stored on this computer." />
+      {forgot !== undefined && (
+        <p role="status" className="flex items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm">
+          <CircleCheck className="size-4 shrink-0 text-emerald-600 dark:text-emerald-500" aria-hidden />
+          Deleted {plural(Number(forgot) || 0, "session")} from the index. The folder&apos;s log files were not touched.
+        </p>
+      )}
 
       <Card>
         <CardHeader>
@@ -99,10 +110,99 @@ export default async function SettingsPage() {
         <CardFooter>
           <p className="text-xs text-muted-foreground">
             Pausing or removing a folder stops scanning it. Sessions already indexed stay searchable, because the index is
-            your backup once Claude Code cleans up old logs.
+            your backup once Claude Code cleans up old logs. To clear a removed folder&apos;s sessions, use Forget under
+            Removed folders.
           </p>
         </CardFooter>
       </Card>
+
+      {removed.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Removed folders</CardTitle>
+            <CardDescription>
+              These folders are no longer scanned, but their sessions are still in the index. Forget a folder to delete
+              them. The log files in the folder are not touched.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-md border" aria-label="Removed folders">
+              {removed.map((r) => (
+                <li key={r.id} className="flex items-center gap-3 p-3" data-testid="removed-source">
+                  <FolderX className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{r.label}</div>
+                    <div className="truncate font-mono text-xs text-muted-foreground" title={r.path}>
+                      {r.path}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {plural(r.sessions, "session")} only from this folder
+                      {r.shared > 0 && ` · ${plural(r.shared, "session")} also in another folder`}
+                    </div>
+                  </div>
+                  <ConfirmAction
+                    action={forgetSource.bind(null, r.id)}
+                    label={`Forget ${r.label}`}
+                    title={`Forget ${r.label}?`}
+                    confirmLabel={`Delete ${plural(r.sessions, "session")}`}
+                    className="text-muted-foreground hover:text-destructive"
+                    description={
+                      <>
+                        <p>
+                          This deletes {plural(r.sessions, "session")} from the index, including their search results.
+                          The log files in <span className="font-mono text-xs break-all">{r.path}</span> are not touched.
+                        </p>
+                        {r.shared > 0 && (
+                          <p>
+                            {plural(r.shared, "session")} also found in another folder you scan{" "}
+                            {r.shared === 1 ? "stays" : "stay"}.
+                          </p>
+                        )}
+                        <p>If you add this folder again later, its sessions are indexed again.</p>
+                      </>
+                    }
+                  >
+                    <Trash2 />
+                    Forget
+                  </ConfirmAction>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {deleted.length > 0 && (
+        <Card id="deleted">
+          <CardHeader>
+            <CardTitle>Deleted sessions</CardTitle>
+            <CardDescription>
+              Sessions you deleted from the index. Scans skip their logs so they do not come back. Restore one to index it
+              again from its log, if the log still exists.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-md border" aria-label="Deleted sessions">
+              {deleted.map((d) => (
+                <li key={d.id} className="flex items-center gap-3 p-3" data-testid="deleted-session">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{d.title || "Untitled session"}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {d.project_name} · deleted {ago(d.deleted_at)}
+                    </div>
+                  </div>
+                  <form action={restoreSession.bind(null, d.id)}>
+                    <Button variant="outline" size="sm" aria-label={`Restore ${d.title || "Untitled session"}`}>
+                      <RotateCcw />
+                      Restore
+                    </Button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

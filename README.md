@@ -74,6 +74,45 @@ npm start            # open http://127.0.0.1:3210
 On first start it finds `~/.claude/projects` by itself and indexes it. To add other
 folders, open **Settings**. The [user guide](docs/guide.md) covers everything else:
 folders, search tips, backups, moving to a new computer and troubleshooting.
+On first start it adds `~/.claude/projects` automatically if that folder exists.
+Add more folders on the **Settings** page.
+
+You don't need to install or run a database. SQLite is a library inside the
+`better-sqlite3` package, and the whole index is one file.
+
+## Where things are stored
+
+| File | What |
+|---|---|
+| `~/.claude-history/config.json` | Your folders and preferences |
+| `~/.claude-history/index.db` | The index: every message, searchable |
+
+Set `CLAUDE_HISTORY_HOME=/some/folder` to keep them somewhere else.
+
+The index keeps every message it has read. Claude Code deletes old logs after
+`cleanupPeriodDays` (30 by default), but your history stays here. To start over,
+stop the app and delete `index.db`; it rebuilds from whatever logs still exist.
+
+Nothing is removed from the index unless you ask, and the `.jsonl` logs are never
+changed. To clear things out:
+
+- **Delete a session** with the Delete button on its page. Scans skip its log from
+  then on, so it does not come back while the log exists. Settings lists deleted
+  sessions with a Restore button, which indexes the log again.
+- **Forget a removed folder.** Removing a folder in Settings only stops scanning it.
+  It then shows under *Removed folders*, where Forget deletes the sessions that were
+  indexed only from that folder. Sessions also found in another folder stay. Adding
+  the folder back indexes it again.
+
+## Folders you can add
+
+- A **projects folder** such as `~/.claude/projects`: each subfolder is a project.
+- A **single project folder**, one of those subfolders on its own.
+- A **backup** copied from another computer, in either layout.
+
+A session that appears in several folders is stored once.
+
+## Indexing
 
 Want to look around without your own history first? Point it at the sample logs:
 

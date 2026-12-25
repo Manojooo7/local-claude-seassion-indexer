@@ -1,6 +1,7 @@
+import fs from "node:fs";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
-import { E2E_LOGS, E2E_ROOT, STRIPE } from "./paths";
+import { DOOMED, E2E_LOGS, E2E_ROOT, STRIPE } from "./paths";
 
 // Runs last (files run in name order on one worker) because it changes the shared config.
 test.describe.configure({ mode: "serial" });
@@ -55,6 +56,64 @@ test("adds, pauses, resumes and removes a folder", async ({ page }) => {
   await expect(page.getByTestId("source")).toHaveCount(3);
   // Indexed sessions stay: the index is the backup.
   await expect(page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /extra/ })).toBeVisible();
+});
+
+test("forgets the sessions of a removed folder after confirming", async ({ page }) => {
+  const log = path.join(E2E_LOGS, "extra", "-Users-demo-extra", "44444444-dddd-4ddd-8ddd-000000000004.jsonl");
+  const before = fs.readFileSync(log, "utf8");
+  await page.goto("/settings");
+  const removed = page.getByTestId("removed-source").filter({ hasText: "Extra" });
+  await expect(removed).toContainText(path.join(E2E_LOGS, "extra"));
+  await expect(removed).toContainText("1 session only from this folder");
+
+  await removed.getByRole("button", { name: "Forget Extra" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Forget Extra?" });
+  await expect(dialog).toContainText("log files in");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(removed).toBeVisible();
+
+  await removed.getByRole("button", { name: "Forget Extra" }).click();
+  await dialog.getByRole("button", { name: "Delete 1 session" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Deleted 1 session from the index" })).toBeVisible();
+  await expect(page.getByTestId("removed-source")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /extra/ })).toHaveCount(0);
+  expect(fs.readFileSync(log, "utf8"), "the log is untouched").toBe(before);
+});
+
+test("deletes a session after confirming, keeps it out on rescan, and restores it", async ({ page }) => {
+  const log = path.join(E2E_LOGS, "big", "-Users-demo-doomed", `${DOOMED}.jsonl`);
+  const before = fs.readFileSync(log, "utf8");
+  const projects = page.getByRole("list", { name: "Projects" });
+
+  await page.goto(`/s/${DOOMED}`);
+  await page.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Delete this session from the index?" });
+  await expect(dialog).toContainText("The original .jsonl log is not touched");
+  await expect(dialog).toContainText("Scans will not add it back");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "Try out a throwaway idea" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete session" }).click();
+  // Its project had no other session, so the app goes home.
+  await expect(page).toHaveURL(/\/\?deleted=1$/);
+  await expect(page.getByRole("status").filter({ hasText: "Session deleted" })).toBeVisible();
+  await expect(projects.getByRole("link", { name: /doomed/ })).toHaveCount(0);
+  expect(fs.readFileSync(log, "utf8"), "the log is untouched").toBe(before);
+
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Rescan now" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Scanned" })).toBeVisible();
+  const deleted = page.getByTestId("deleted-session").filter({ hasText: "Try out a throwaway idea" });
+  await expect(deleted).toContainText("doomed");
+  expect((await page.goto(`/s/${DOOMED}`))?.status()).toBe(404);
+
+  await page.goto("/settings");
+  await deleted.getByRole("button", { name: "Restore Try out a throwaway idea" }).click();
+  await expect(page.getByTestId("deleted-session")).toHaveCount(0);
+  await expect(projects.getByRole("link", { name: /doomed/ })).toBeVisible();
+  await page.goto(`/s/${DOOMED}`);
+  await expect(page.getByText("Sketched it.")).toBeVisible();
 });
 
 test("secret masking can be turned off and on", async ({ page }) => {

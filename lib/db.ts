@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS files (
 );
 
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+
+-- Sessions the user deleted from the index. Scans skip their logs, so they stay deleted
+-- while the .jsonl files still exist, until the user restores them.
+CREATE TABLE IF NOT EXISTS deleted_sessions (
+  id           TEXT PRIMARY KEY,
+  title        TEXT,
+  project_name TEXT,
+  deleted_at   INTEGER NOT NULL
+);
 `;
 
 const g = globalThis as unknown as { __claudeHistoryDb?: Database.Database };
