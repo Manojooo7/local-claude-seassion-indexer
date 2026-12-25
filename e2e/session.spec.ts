@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { BIG, STRIPE } from "./paths";
+import path from "node:path";
+import { BIG, E2E_LOGS, GONE, STRIPE } from "./paths";
 
 test.describe("session view", () => {
   test.beforeEach(async ({ page }) => {
@@ -41,15 +42,61 @@ test.describe("session view", () => {
     await expect(page.getByText("System message")).toBeVisible();
   });
 
-  test.describe("copy", () => {
+  test.describe("continue", () => {
     test.use({ permissions: ["clipboard-read", "clipboard-write"] });
+    const copied = (page: import("@playwright/test").Page) => page.evaluate(() => navigator.clipboard.readText());
+
     test("copies the resume command", async ({ page }) => {
-      await page.getByRole("button", { name: "Copy resume command" }).click();
-      await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-      const copied = await page.evaluate(() => navigator.clipboard.readText());
-      expect(copied).toBe(`cd "/Users/demo/code/shop-api" && claude --resume ${STRIPE}`);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("menuitem", { name: "Copy resume command" }).click();
+      await expect(page.getByRole("status")).toHaveText("Copied the command to resume.");
+      expect(await copied(page)).toBe(`cd /Users/demo/code/shop-api && claude --resume ${STRIPE}`);
+    });
+
+    test("copies the command to continue as a copy", async ({ page }) => {
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("menuitem", { name: "Copy command to continue as a copy" }).click();
+      expect(await copied(page)).toBe(`cd /Users/demo/code/shop-api && claude --resume ${STRIPE} --fork-session`);
+    });
+
+    test("offers to open a terminal", async ({ page }) => {
+      // Not clicked: that would open a real terminal on the machine running the tests.
+      await page.getByRole("button", { name: "Continue" }).click();
+      await expect(page.getByRole("menuitem", { name: "Resume in a terminal" })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: "Continue as a copy in a terminal" })).toBeVisible();
+    });
+
+    test("a log outside Claude Code's folder resumes from its path", async ({ page }) => {
+      await page.goto(`/s/${BIG}`);
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("menuitem", { name: "Copy resume command" }).click();
+      const file = path.join(E2E_LOGS, "big", "-Users-demo-big", `${BIG}.jsonl`);
+      expect(await copied(page)).toBe(`cd /Users/demo/big && claude --resume ${file}`);
+    });
+
+    test("writes a handoff note with secrets masked", async ({ page }) => {
+      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("menuitem", { name: "Start fresh with a handoff note" }).click();
+      await expect(page).toHaveURL(`/s/${STRIPE}/handoff`);
+      const note = page.locator("[data-handoff]");
+      await expect(note).toContainText("# Handoff from an earlier Claude Code session");
+      await expect(note).toContainText("Add a Stripe webhook handler");
+      await expect(note).toContainText("STRIPE_SECRET_KEY=•••");
+      await expect(note).not.toContainText("fake-key-for-testing");
+      await page.getByRole("button", { name: "Copy note" }).click();
+      expect(await copied(page)).toContain("- Project folder: `/Users/demo/code/shop-api`");
     });
   });
+});
+
+test("a session whose log is gone can only be handed off", async ({ page }) => {
+  await page.goto(`/s/${GONE}`);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("The original log is gone")).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /terminal|command/ })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Start fresh with a handoff note" }).click();
+  await expect(page.locator("[data-handoff]")).toContainText("Write the release notes");
+  await expect(page.locator("[data-handoff]")).toContainText("> Drafted them in NOTES.md.");
 });
 
 test("long sessions are paged", async ({ page }) => {

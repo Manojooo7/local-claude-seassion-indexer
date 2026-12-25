@@ -50,9 +50,11 @@ app/                     Next.js App Router
   page.tsx               recent sessions
   p/[projectId]/         one project's sessions
   s/[sessionId]/         a session: turns, paging, toggles, deep links
+    handoff/             handoff note to start a fresh session
   search/                full-text search
   settings/              folders, preferences, index stats
-  actions.ts             server actions: add/pause/remove folder, save settings, rescan
+  actions.ts             server actions: add/pause/remove folder, save settings, rescan,
+                         open a session in a terminal
 components/              app components (session blocks, search form, sidebar…)
 components/ui/           shadcn/ui primitives, owned by this repo
 lib/
@@ -63,6 +65,9 @@ lib/
   queries.ts             read queries and search
   turns.ts               grouping blocks into turns, paging (pure functions)
   redact.ts              secret masking for display
+  resume.ts              finding a session's log, resume and fork commands
+  terminal.ts            opening a terminal that runs claude --resume
+  handoff.ts             handoff note (always masked)
   format.ts, markers.ts  small helpers
 proxy.ts                 rejects requests not addressed to localhost
 instrumentation.ts       first scan on startup, then the rescan loop
@@ -254,6 +259,8 @@ network, web pages open in the same browser, content inside the logs) is not.
 | Leaking the local URL through links | `Referrer-Policy: no-referrer`, links have `rel="noreferrer"` | `next.config.ts` |
 | Framing the app in another site (clickjacking) | `frame-ancestors 'none'` | `next.config.ts` |
 | Secrets visible while screen sharing | Pattern-based masking at display time | `lib/redact.ts` |
+| A page or log making the app run a command | Opening a terminal takes only a session ID, checked as a UUID and looked up in the index; the server builds the fixed `claude --resume` command itself | `app/actions.ts`, `lib/resume.ts`, `lib/terminal.ts` |
+| Secrets leaving in a handoff note | The note is always masked, whatever the display setting | `lib/handoff.ts` |
 | Telemetry from the framework | `NEXT_TELEMETRY_DISABLED=1` for every script | `scripts/next.mjs` |
 
 Out of scope: someone with access to your user account can read `index.db`, just

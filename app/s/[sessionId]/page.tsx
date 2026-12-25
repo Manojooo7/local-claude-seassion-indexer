@@ -13,7 +13,8 @@ import {
   Timer,
   Trash2,
 } from "lucide-react";
-import { getSession, sessionOutline, blockTexts } from "@/lib/queries";
+import { getSession, sessionOutline, blockTexts, sessionLogFiles } from "@/lib/queries";
+import { findResumeTarget, resumeArgs, resumeCommand } from "@/lib/resume";
 import {
   buildTurns,
   groupSidechains,
@@ -29,9 +30,9 @@ import { redact } from "@/lib/redact";
 import { duration, plural, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Block } from "@/components/session-blocks";
-import { CopyButton } from "@/components/copy-button";
+import { ContinueMenu } from "@/components/continue-menu";
 import { ConfirmAction } from "@/components/confirm-action";
-import { deleteSession } from "@/app/actions";
+import { deleteSession, openInTerminal } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 
 type Search = { thinking?: string; meta?: string; page?: string; at?: string; block?: string };
@@ -51,6 +52,11 @@ export default async function SessionPage({
 
   const clean = readConfig().redactSecrets ? redact : (t: string) => t;
   const outline = sessionOutline(sessionId);
+  const resumeTarget = findResumeTarget(session.id, sessionLogFiles(session.id));
+  const commands = resumeTarget && {
+    resume: resumeCommand(session.project_cwd, resumeArgs(session.id, resumeTarget, false)),
+    fork: resumeCommand(session.project_cwd, resumeArgs(session.id, resumeTarget, true)),
+  };
 
   // A search result links to one block (?block=rowid). Make sure it is shown even if it is
   // thinking, a system message or a subagent message, which are hidden by default.
@@ -197,9 +203,10 @@ export default async function SessionPage({
                 System & subagents
               </Link>
             </Button>
-            <CopyButton
-              label="Copy resume command"
-              text={`cd ${JSON.stringify(session.project_cwd.replace(/^\?/, ""))} && claude --resume ${session.id}`}
+            <ContinueMenu
+              commands={commands}
+              open={openInTerminal.bind(null, session.id)}
+              handoffHref={`/s/${session.id}/handoff`}
             />
             <ConfirmAction
               action={deleteSession.bind(null, session.id)}

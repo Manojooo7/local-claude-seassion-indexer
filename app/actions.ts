@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { readConfig, writeConfig, detectSource, expandHome, newId } from "@/lib/config";
 import { ingestAll, ingestIdle } from "@/lib/ingest";
 import * as forget from "@/lib/forget";
+import fs from "node:fs";
 import { db } from "@/lib/db";
+import { getSession, sessionLogFiles } from "@/lib/queries";
+import { findResumeTarget, projectFolder, resumeArgs } from "@/lib/resume";
+import { openTerminal } from "@/lib/terminal";
 
 export type FormState = { ok?: string; error?: string };
 
@@ -101,4 +105,25 @@ export async function savePreferences(form: FormData) {
   cfg.autoScanSeconds = Number.isFinite(secs) && secs >= 0 ? Math.round(secs) : cfg.autoScanSeconds;
   writeConfig(cfg);
   revalidatePath("/", "layout");
+}
+
+/**
+ * Opens a terminal in the session's project folder and resumes it there, or with `fork`,
+ * continues it as a copy. Only the session ID comes from the page; the command is fixed.
+ */
+export async function openInTerminal(id: string, fork: boolean): Promise<FormState> {
+  const session = getSession(String(id));
+  if (!session) return { error: "That session is not in the index." };
+  const target = findResumeTarget(session.id, sessionLogFiles(session.id));
+  if (!target) return { error: "The original log is gone, so Claude Code can't resume this session. Use a handoff note instead." };
+  const cwd = projectFolder(session.project_cwd);
+  if (!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
+    return { error: `The project folder ${cwd} no longer exists.` };
+  }
+  try {
+    await openTerminal(cwd, resumeArgs(session.id, target, fork === true));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  return { ok: fork ? "Opened a terminal with a copy of this session." : "Opened a terminal to resume this session." };
 }

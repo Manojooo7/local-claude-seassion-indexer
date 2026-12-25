@@ -12,6 +12,8 @@ enforced, and how to check it yourself.
 - It sends nothing to any server: no telemetry, no analytics, no crash reports, and
   no web fonts, scripts or images from other sites.
 - It answers only requests from your own computer.
+- It runs one program, and only when you click **Continue** and pick a terminal:
+  a terminal window running `claude --resume`.
 
 ## What it reads
 
@@ -40,6 +42,23 @@ file. Treat `index.db` like `~/.claude`: don't share, sync or commit it.
 
 It doesn't write cookies, accounts or logs anywhere else. Your theme choice is
 kept in the browser's local storage for this site.
+
+## What it runs
+
+Nothing, until you open the **Continue** menu on a session and pick **Resume in a
+terminal** or **Continue as a copy in a terminal**. Then it writes a small script
+to a new private folder in your temp directory and opens a terminal that runs it.
+The script goes to the session's project folder and runs
+`claude --resume <session id or log path>`, with `--fork-session` for a copy, then
+deletes itself.
+
+The page only sends the session's ID. The server looks the session up in the index
+and builds the command itself, and an ID that isn't a UUID is refused, so no page
+or message can make it run anything else. The same localhost and cross-site checks
+as for every other button apply.
+
+To check whether a session can still be resumed, it also looks for
+`<session id>.jsonl` in Claude Code's projects folder.
 
 ## What it sends
 
