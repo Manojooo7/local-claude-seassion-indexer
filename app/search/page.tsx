@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { search, listProjects } from "@/lib/queries";
 import { readConfig } from "@/lib/config";
@@ -46,11 +45,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
       {q.trim() && <p className="text-sm muted">{hits.length === 100 ? "Top 100 matches" : `${hits.length} matches`}</p>}
       <ul className="space-y-3">
-        {hits.map((h, i) => (
-          <li key={`${h.id}-${h.uuid}-${i}`} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-            <Link href={`/s/${h.id}?at=${encodeURIComponent(h.uuid)}#m-${h.uuid}`} className="font-medium hover:underline">
+        {hits.map((h) => (
+          <li key={h.block} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+            {/* A plain link (full page load) so the browser highlights the #b- target; in-app
+                navigation scrolls to it but does not apply :target styles. */}
+            <a href={`/s/${h.id}?block=${h.block}#b-${h.block}`} className="font-medium hover:underline">
               {h.title || "Untitled session"}
-            </Link>
+            </a>
             <div className="mb-2 text-xs muted">
               📁 {h.project_name} · {when(h.ts)} · {KIND[h.kind] ?? h.kind}
             </div>

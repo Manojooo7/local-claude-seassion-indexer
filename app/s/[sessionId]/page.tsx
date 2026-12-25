@@ -2,14 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getSession, sessionOutline, blockTexts } from "@/lib/queries";
-import { buildTurns, paginate, pageOfTurn, type OutlineRow } from "@/lib/turns";
+import { buildTurns, paginate, pageOfTurn, turnOfBlock, optionsToShow, PAGE_SIZE, type OutlineRow } from "@/lib/turns";
 import { readConfig } from "@/lib/config";
 import { redact } from "@/lib/redact";
 import { toolLabel } from "@/lib/parser";
 import { Markdown, when, duration } from "@/components/ui";
 import { CopyButton } from "@/components/client";
 
-type Search = { thinking?: string; meta?: string; page?: string; at?: string };
+type Search = { thinking?: string; meta?: string; page?: string; at?: string; block?: string };
 
 export default async function SessionPage({
   params,
@@ -24,13 +24,26 @@ export default async function SessionPage({
   const session = getSession(sessionId);
   if (!session) notFound();
 
-  const showThinking = sp.thinking === "1";
-  const showMeta = sp.meta === "1";
   const clean = readConfig().redactSecrets ? redact : (t: string) => t;
+  const outline = sessionOutline(sessionId);
+
+  // A search result links to one block (?block=rowid). Make sure it is shown even if it is
+  // thinking, a system message or a subagent message, which are hidden by default.
+  const targetRowid = Number(sp.block) || undefined;
+  const target = targetRowid ? outline.find((r) => r.rowid === targetRowid) : undefined;
+  const { showThinking, showMeta } = optionsToShow(target, {
+    showThinking: sp.thinking === "1",
+    showMeta: sp.meta === "1",
+  });
 
   // Work out turns and pages from the outline, then load text only for the page shown.
-  const { turns, resultFor } = buildTurns(sessionOutline(sessionId), { showThinking, showMeta });
-  const requested = (sp.at && pageOfTurn(turns, sp.at)) || Number(sp.page) || 1;
+  const { turns, resultFor } = buildTurns(outline, { showThinking, showMeta });
+  const targetTurn = target ? turnOfBlock(turns, resultFor, target.rowid) : undefined;
+  const requested =
+    (targetTurn && Math.floor(turns.indexOf(targetTurn) / PAGE_SIZE) + 1) ||
+    (sp.at && pageOfTurn(turns, sp.at)) ||
+    Number(sp.page) ||
+    1;
   const view = paginate(turns, requested);
   const ids: number[] = [];
   for (const t of view.items) {
@@ -122,6 +135,7 @@ export default async function SessionPage({
                 text={textOf(b)}
                 result={b.kind === "tool_use" && b.tool_use_id ? resultFor.get(b.tool_use_id) : undefined}
                 resultText={b.kind === "tool_use" && b.tool_use_id && resultFor.get(b.tool_use_id) ? textOf(resultFor.get(b.tool_use_id)!) : ""}
+                target={targetRowid}
                 clean={clean}
               />
             ))}
@@ -139,38 +153,44 @@ function Block({
   text,
   result,
   resultText,
+  target,
   clean,
 }: {
   b: OutlineRow;
   text: string;
   result?: OutlineRow;
   resultText: string;
+  target?: number;
   clean: (t: string) => string;
 }) {
+  const id = `b-${b.rowid}`;
   switch (b.kind) {
     case "prompt":
       return (
-        <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-zinc-100 px-4 py-3 dark:bg-zinc-800">
+        <div id={id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-zinc-100 px-4 py-3 dark:bg-zinc-800">
           <div className="mb-1 text-[11px] uppercase tracking-wide muted">You · {when(b.ts)}</div>
           <Markdown text={clean(text)} />
         </div>
       );
     case "text":
       return (
-        <div className="px-1">
+        <div id={id} className="px-1">
           <Markdown text={clean(text)} />
         </div>
       );
     case "thinking":
       return (
-        <details className="rounded-md border border-dashed border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
+        <details id={id} open={target === b.rowid} className="rounded-md border border-dashed border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
           <summary className="muted">Thinking</summary>
           <div className="mt-2 whitespace-pre-wrap text-sm muted">{clean(text)}</div>
         </details>
       );
     case "tool_use":
       return (
-        <details className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <details
+          id={id}
+          open={target !== undefined && (target === b.rowid || target === result?.rowid)}
+          className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
           <summary className="font-mono text-xs">
             {toolLabel(b.tool_name ?? "tool", text)}
             {result?.is_error ? <span className="ml-2 text-red-600 dark:text-red-400">error</span> : null}
@@ -179,7 +199,9 @@ function Block({
           {result && (
             <>
               <div className="mt-2 text-[11px] uppercase tracking-wide muted">Result</div>
-              <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-zinc-900 p-3 text-xs text-zinc-100">
+              <pre
+                id={result ? `b-${result.rowid}` : undefined}
+                className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-zinc-900 p-3 text-xs text-zinc-100">
                 {clean(resultText) || "(empty)"}
               </pre>
             </>
@@ -188,14 +210,14 @@ function Block({
       );
     case "tool_result":
       return (
-        <details className="rounded-md border border-zinc-200 px-3 py-1.5 text-sm dark:border-zinc-800">
+        <details id={id} open={target === b.rowid} className="rounded-md border border-zinc-200 px-3 py-1.5 text-sm dark:border-zinc-800">
           <summary className="font-mono text-xs muted">Tool result</summary>
           <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{clean(text)}</pre>
         </details>
       );
     default:
       return (
-        <details className="text-xs muted">
+        <details id={id} open={target === b.rowid} className="text-xs muted">
           <summary>System message</summary>
           <pre className="mt-1 whitespace-pre-wrap">{clean(text)}</pre>
         </details>

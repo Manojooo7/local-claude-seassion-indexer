@@ -69,7 +69,7 @@ export function blockTexts(rowids: number[]): Map<number, string> {
   return new Map(rows.map((r) => [r.rowid, r.text]));
 }
 
-export type SearchHit = SessionRow & { uuid: string; kind: string; snippet: string; ts: number | null };
+export type SearchHit = SessionRow & { uuid: string; block: number; kind: string; snippet: string; ts: number | null };
 
 // Snippet markers that can never appear in JSON-decoded text from the logs' visible content.
 export const MARK_START = "\u0002";
@@ -104,7 +104,7 @@ export function search(q: string, opts: { projectId?: string; includeTools?: boo
 
   return db()
     .prepare(
-      `SELECT ${SESSION_COLS}, m.uuid, m.kind, m.ts,
+      `SELECT ${SESSION_COLS}, m.uuid, m.rowid AS block, m.kind, m.ts,
          snippet(messages_fts, 0, '${MARK_START}', '${MARK_END}', '…', 16) AS snippet
        FROM messages_fts
        JOIN messages m ON m.rowid = messages_fts.rowid

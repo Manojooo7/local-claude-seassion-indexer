@@ -49,6 +49,33 @@ export function buildTurns<R extends OutlineRow>(rows: R[], opts: TurnOptions) {
   return { turns, resultFor };
 }
 
+/**
+ * The turn that shows a block. A tool result is shown inside its tool call's turn,
+ * so it is found through the tool call. Undefined if the block is hidden.
+ */
+export function turnOfBlock<R extends OutlineRow>(
+  turns: Turn<R>[],
+  resultFor: Map<string, R>,
+  rowid: number
+): Turn<R> | undefined {
+  for (const t of turns) {
+    for (const b of t.blocks) {
+      if (b.rowid === rowid) return t;
+      if (b.kind === "tool_use" && b.tool_use_id && resultFor.get(b.tool_use_id)?.rowid === rowid) return t;
+    }
+  }
+  return undefined;
+}
+
+/** Display options needed so this block is not hidden. */
+export function optionsToShow(row: OutlineRow | undefined, opts: TurnOptions): TurnOptions {
+  if (!row) return opts;
+  return {
+    showThinking: opts.showThinking || row.kind === "thinking",
+    showMeta: opts.showMeta || row.kind === "meta" || !!row.is_sidechain,
+  };
+}
+
 export const PAGE_SIZE = 150;
 
 /** 1-based page number of the turn with this uuid, or undefined if no shown turn has it. */

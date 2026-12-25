@@ -6,7 +6,7 @@
 body { @apply bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100; }
 
 /* Deep link from search: highlight the target turn. */
-.turn:target { @apply ring-2 ring-amber-400 rounded-lg; scroll-margin-top: 4rem; }
+.turn:target, [id^="b-"]:target { @apply ring-2 ring-amber-400 rounded-lg; scroll-margin-top: 9rem; }
 
 mark { @apply bg-amber-200 dark:bg-amber-500/40 text-inherit rounded px-0.5; }
 
