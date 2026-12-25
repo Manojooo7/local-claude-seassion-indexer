@@ -35,6 +35,17 @@ The index keeps every message it has read. Claude Code deletes old logs after
 `cleanupPeriodDays` (30 by default), but your history stays here. To start over,
 stop the app and delete `index.db`; it rebuilds from whatever logs still exist.
 
+Nothing is removed from the index unless you ask, and the `.jsonl` logs are never
+changed. To clear things out:
+
+- **Delete a session** with the Delete button on its page. Scans skip its log from
+  then on, so it does not come back while the log exists. Settings lists deleted
+  sessions with a Restore button, which indexes the log again.
+- **Forget a removed folder.** Removing a folder in Settings only stops scanning it.
+  It then shows under *Removed folders*, where Forget deletes the sessions that were
+  indexed only from that folder. Sessions also found in another folder stay. Adding
+  the folder back indexes it again.
+
 ## Folders you can add
 
 - A **projects folder** such as `~/.claude/projects`: each subfolder is a project.
