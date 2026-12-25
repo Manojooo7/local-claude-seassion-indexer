@@ -1,8 +1,7 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
+/* `dark:` classes follow the operating system's light/dark setting (Tailwind's default). */
 :root { color-scheme: light dark; }
 body { @apply bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100; }
 
