@@ -48,7 +48,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       <ul className="space-y-3">
         {hits.map((h, i) => (
           <li key={`${h.id}-${h.uuid}-${i}`} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-            <Link href={`/s/${h.id}#m-${h.uuid}`} className="font-medium hover:underline">
+            <Link href={`/s/${h.id}?at=${encodeURIComponent(h.uuid)}#m-${h.uuid}`} className="font-medium hover:underline">
               {h.title || "Untitled session"}
             </Link>
             <div className="mb-2 text-xs muted">
