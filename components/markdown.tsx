@@ -1,6 +1,36 @@
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+/*
+ * Rendering rules that keep viewing a session from contacting anything off this machine:
+ * - react-markdown never renders raw HTML from the text, so logs cannot inject markup.
+ * - Images are not loaded: a remote image URL would tell that server you opened the
+ *   session, and could carry data in its address. They show as a placeholder instead.
+ * - Links open only when clicked, in a new tab, with no Referer header.
+ * The Content-Security-Policy in next.config.ts enforces the same in the browser.
+ */
+const components: Components = {
+  img: ({ src, alt }) => (
+    <span
+      className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-dashed px-2 py-0.5 align-middle text-xs text-muted-foreground not-prose"
+      title="Images in sessions are not loaded, so nothing is fetched from other sites"
+      data-blocked-image
+    >
+      <ImageOff className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {alt ? `${alt} · ` : ""}
+        {typeof src === "string" ? src : "image"}
+      </span>
+    </span>
+  ),
+  a: ({ href, children }) => (
+    <a href={href} target="_blank" rel="noopener noreferrer nofollow">
+      {children}
+    </a>
+  ),
+};
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
   return (
@@ -14,8 +44,9 @@ export function Markdown({ text, className }: { text: string; className?: string
         className
       )}
     >
-      {/* react-markdown never renders raw HTML from the text, so logs cannot inject markup. */}
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {text}
+      </ReactMarkdown>
     </div>
   );
 }

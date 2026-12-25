@@ -2,10 +2,19 @@
   "name": "claude-history",
   "version": "0.1.0",
   "private": true,
+  "description": "A local, private browser and full-text search for your Claude Code session history.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Manojooo7/local-claude-seassion-indexer.git"
+  },
+  "engines": {
+    "node": ">=20.9"
+  },
   "scripts": {
-    "dev": "next dev -H 127.0.0.1 -p 3210",
-    "build": "next build",
-    "start": "next start -H 127.0.0.1 -p 3210",
+    "dev": "node scripts/next.mjs dev -H 127.0.0.1 -p 3210",
+    "build": "node scripts/next.mjs build",
+    "start": "node scripts/next.mjs start -H 127.0.0.1 -p 3210",
     "ingest": "tsx scripts/ingest.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
