@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getSession, sessionMessages, type MessageRow } from "@/lib/queries";
+import { getSession, sessionOutline, blockTexts } from "@/lib/queries";
+import { buildTurns, paginate, pageOfTurn, turnOfBlock, optionsToShow, PAGE_SIZE, type OutlineRow } from "@/lib/turns";
 import { readConfig } from "@/lib/config";
 import { redact } from "@/lib/redact";
 import { toolLabel } from "@/lib/parser";
 import { Markdown, when, duration } from "@/components/ui";
 import { CopyButton } from "@/components/client";
 
-type Search = { thinking?: string; meta?: string };
+type Search = { thinking?: string; meta?: string; page?: string; at?: string; block?: string };
 
 export default async function SessionPage({
   params,
@@ -23,35 +24,75 @@ export default async function SessionPage({
   const session = getSession(sessionId);
   if (!session) notFound();
 
-  const showThinking = sp.thinking === "1";
-  const showMeta = sp.meta === "1";
   const clean = readConfig().redactSecrets ? redact : (t: string) => t;
+  const outline = sessionOutline(sessionId);
 
-  const rows = sessionMessages(sessionId);
-  // Tool results arrive in the next user turn; show each one inside its tool call.
-  const results = new Map<string, MessageRow>();
-  for (const r of rows) if (r.kind === "tool_result" && r.tool_use_id) results.set(r.tool_use_id, r);
-  const usedResults = new Set<string>();
-  for (const r of rows) if (r.kind === "tool_use" && r.tool_use_id && results.has(r.tool_use_id)) usedResults.add(r.tool_use_id);
+  // A search result links to one block (?block=rowid). Make sure it is shown even if it is
+  // thinking, a system message or a subagent message, which are hidden by default.
+  const targetRowid = Number(sp.block) || undefined;
+  const target = targetRowid ? outline.find((r) => r.rowid === targetRowid) : undefined;
+  const { showThinking, showMeta } = optionsToShow(target, {
+    showThinking: sp.thinking === "1",
+    showMeta: sp.meta === "1",
+  });
 
-  // Group blocks into turns (one Claude Code message = one uuid).
-  const turns: { uuid: string; role: string; sidechain: boolean; ts: number | null; blocks: MessageRow[] }[] = [];
-  for (const r of rows) {
-    if (r.kind === "tool_result" && r.tool_use_id && usedResults.has(r.tool_use_id)) continue;
-    if (r.kind === "thinking" && !showThinking) continue;
-    if ((r.kind === "meta" || r.is_sidechain) && !showMeta) continue;
-    const last = turns[turns.length - 1];
-    if (last && last.uuid === r.uuid) last.blocks.push(r);
-    else turns.push({ uuid: r.uuid, role: r.role, sidechain: !!r.is_sidechain, ts: r.ts, blocks: [r] });
+  // Work out turns and pages from the outline, then load text only for the page shown.
+  const { turns, resultFor } = buildTurns(outline, { showThinking, showMeta });
+  const targetTurn = target ? turnOfBlock(turns, resultFor, target.rowid) : undefined;
+  const requested =
+    (targetTurn && Math.floor(turns.indexOf(targetTurn) / PAGE_SIZE) + 1) ||
+    (sp.at && pageOfTurn(turns, sp.at)) ||
+    Number(sp.page) ||
+    1;
+  const view = paginate(turns, requested);
+  const ids: number[] = [];
+  for (const t of view.items) {
+    for (const b of t.blocks) {
+      ids.push(b.rowid);
+      const r = b.tool_use_id ? resultFor.get(b.tool_use_id) : undefined;
+      if (r && b.kind === "tool_use") ids.push(r.rowid);
+    }
   }
+  const texts = blockTexts(ids);
+  const textOf = (r: OutlineRow) => texts.get(r.rowid) ?? "";
 
-  const toggle = (key: keyof Search, on: boolean) => {
+  const href = (changes: Partial<Record<"thinking" | "meta" | "page", string | null>>) => {
+    const state: Record<string, string | null> = {
+      thinking: showThinking ? "1" : null,
+      meta: showMeta ? "1" : null,
+      page: view.page > 1 ? String(view.page) : null,
+      ...changes,
+    };
     const next = new URLSearchParams();
-    if (key === "thinking" ? !on : showThinking) next.set("thinking", "1");
-    if (key === "meta" ? !on : showMeta) next.set("meta", "1");
+    for (const [k, v] of Object.entries(state)) if (v && !(k === "page" && v === "1")) next.set(k, v);
     const q = next.toString();
     return `/s/${sessionId}${q ? "?" + q : ""}`;
   };
+  // Showing or hiding blocks changes how turns fall into pages, so toggles go back to page 1.
+  const toggle = (key: "thinking" | "meta", on: boolean) => href({ [key]: on ? null : "1", page: null });
+
+  const pager =
+    view.pages > 1 ? (
+      <nav className="flex items-center justify-between py-3 text-xs muted" aria-label="Pages">
+        {view.page > 1 ? (
+          <Link className="btn-ghost" href={href({ page: String(view.page - 1) })}>
+            ← Earlier
+          </Link>
+        ) : (
+          <span />
+        )}
+        <span>
+          Turns {view.start + 1}–{view.start + view.items.length} of {view.total} · page {view.page} of {view.pages}
+        </span>
+        {view.page < view.pages ? (
+          <Link className="btn-ghost" href={href({ page: String(view.page + 1) })}>
+            Later →
+          </Link>
+        ) : (
+          <span />
+        )}
+      </nav>
+    ) : null;
 
   return (
     <div className="mx-auto max-w-4xl p-8">
@@ -79,59 +120,89 @@ export default async function SessionPage({
         </div>
       </header>
 
+      {pager}
       <div className="space-y-4">
-        {turns.map((t) => (
+        {view.items.map((t) => (
           <section
             key={t.uuid}
             id={`m-${t.uuid}`}
             className={`turn space-y-2 ${t.sidechain ? "ml-6 border-l-2 border-violet-300 pl-4 dark:border-violet-700" : ""}`}
           >
             {t.blocks.map((b) => (
-              <Block key={b.rowid} b={b} result={b.tool_use_id ? results.get(b.tool_use_id) : undefined} clean={clean} />
+              <Block
+                key={b.rowid}
+                b={b}
+                text={textOf(b)}
+                result={b.kind === "tool_use" && b.tool_use_id ? resultFor.get(b.tool_use_id) : undefined}
+                resultText={b.kind === "tool_use" && b.tool_use_id && resultFor.get(b.tool_use_id) ? textOf(resultFor.get(b.tool_use_id)!) : ""}
+                target={targetRowid}
+                clean={clean}
+              />
             ))}
           </section>
         ))}
         {turns.length === 0 && <p className="muted">This session has no visible messages.</p>}
       </div>
+      {pager}
     </div>
   );
 }
 
-function Block({ b, result, clean }: { b: MessageRow; result?: MessageRow; clean: (t: string) => string }) {
+function Block({
+  b,
+  text,
+  result,
+  resultText,
+  target,
+  clean,
+}: {
+  b: OutlineRow;
+  text: string;
+  result?: OutlineRow;
+  resultText: string;
+  target?: number;
+  clean: (t: string) => string;
+}) {
+  const id = `b-${b.rowid}`;
   switch (b.kind) {
     case "prompt":
       return (
-        <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-zinc-100 px-4 py-3 dark:bg-zinc-800">
+        <div id={id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-zinc-100 px-4 py-3 dark:bg-zinc-800">
           <div className="mb-1 text-[11px] uppercase tracking-wide muted">You · {when(b.ts)}</div>
-          <Markdown text={clean(b.text)} />
+          <Markdown text={clean(text)} />
         </div>
       );
     case "text":
       return (
-        <div className="px-1">
-          <Markdown text={clean(b.text)} />
+        <div id={id} className="px-1">
+          <Markdown text={clean(text)} />
         </div>
       );
     case "thinking":
       return (
-        <details className="rounded-md border border-dashed border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
+        <details id={id} open={target === b.rowid} className="rounded-md border border-dashed border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
           <summary className="muted">Thinking</summary>
-          <div className="mt-2 whitespace-pre-wrap text-sm muted">{clean(b.text)}</div>
+          <div className="mt-2 whitespace-pre-wrap text-sm muted">{clean(text)}</div>
         </details>
       );
     case "tool_use":
       return (
-        <details className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <details
+          id={id}
+          open={target !== undefined && (target === b.rowid || target === result?.rowid)}
+          className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
           <summary className="font-mono text-xs">
-            {toolLabel(b.tool_name ?? "tool", b.text)}
+            {toolLabel(b.tool_name ?? "tool", text)}
             {result?.is_error ? <span className="ml-2 text-red-600 dark:text-red-400">error</span> : null}
           </summary>
-          <pre className="mt-2 max-h-96 overflow-auto rounded bg-zinc-900 p-3 text-xs text-zinc-100">{clean(b.text)}</pre>
+          <pre className="mt-2 max-h-96 overflow-auto rounded bg-zinc-900 p-3 text-xs text-zinc-100">{clean(text)}</pre>
           {result && (
             <>
               <div className="mt-2 text-[11px] uppercase tracking-wide muted">Result</div>
-              <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-zinc-900 p-3 text-xs text-zinc-100">
-                {clean(result.text) || "(empty)"}
+              <pre
+                id={result ? `b-${result.rowid}` : undefined}
+                className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-zinc-900 p-3 text-xs text-zinc-100">
+                {clean(resultText) || "(empty)"}
               </pre>
             </>
           )}
@@ -139,16 +210,16 @@ function Block({ b, result, clean }: { b: MessageRow; result?: MessageRow; clean
       );
     case "tool_result":
       return (
-        <details className="rounded-md border border-zinc-200 px-3 py-1.5 text-sm dark:border-zinc-800">
+        <details id={id} open={target === b.rowid} className="rounded-md border border-zinc-200 px-3 py-1.5 text-sm dark:border-zinc-800">
           <summary className="font-mono text-xs muted">Tool result</summary>
-          <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{clean(b.text)}</pre>
+          <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{clean(text)}</pre>
         </details>
       );
     default:
       return (
-        <details className="text-xs muted">
+        <details id={id} open={target === b.rowid} className="text-xs muted">
           <summary>System message</summary>
-          <pre className="mt-1 whitespace-pre-wrap">{clean(b.text)}</pre>
+          <pre className="mt-1 whitespace-pre-wrap">{clean(text)}</pre>
         </details>
       );
   }

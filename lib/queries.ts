@@ -1,5 +1,6 @@
 import "server-only";
 import { db, getMeta } from "./db";
+import type { OutlineRow } from "./turns";
 
 export type ProjectRow = { id: string; cwd: string; name: string; last_activity: number | null; sessions: number };
 export type SessionRow = {
@@ -14,19 +15,6 @@ export type SessionRow = {
   message_count: number;
   prompt_count: number;
 };
-export type MessageRow = {
-  rowid: number;
-  uuid: string;
-  role: string;
-  kind: string;
-  text: string;
-  tool_name: string | null;
-  tool_use_id: string | null;
-  is_error: number;
-  is_sidechain: number;
-  ts: number | null;
-};
-
 const SESSION_COLS = `s.id, s.project_id, p.name AS project_name, p.cwd AS project_cwd, s.title, s.git_branch,
   s.started_at, s.ended_at, s.message_count, s.prompt_count`;
 
@@ -62,16 +50,26 @@ export function getSession(id: string): SessionRow | undefined {
     .get(id) as SessionRow | undefined;
 }
 
-export function sessionMessages(id: string): MessageRow[] {
+/** Every block of a session in order, without the text (cheap even for huge sessions). */
+export function sessionOutline(id: string): OutlineRow[] {
   return db()
     .prepare(
-      `SELECT rowid, uuid, role, kind, text, tool_name, tool_use_id, is_error, is_sidechain, ts
+      `SELECT rowid, uuid, role, kind, tool_name, tool_use_id, is_error, is_sidechain, ts
        FROM messages WHERE session_id = ? ORDER BY ts, rowid`
     )
-    .all(id) as MessageRow[];
+    .all(id) as OutlineRow[];
 }
 
-export type SearchHit = SessionRow & { uuid: string; kind: string; snippet: string; ts: number | null };
+/** Text of the given blocks, keyed by rowid. */
+export function blockTexts(rowids: number[]): Map<number, string> {
+  if (!rowids.length) return new Map();
+  const rows = db()
+    .prepare(`SELECT rowid, text FROM messages WHERE rowid IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(rowids)) as { rowid: number; text: string }[];
+  return new Map(rows.map((r) => [r.rowid, r.text]));
+}
+
+export type SearchHit = SessionRow & { uuid: string; block: number; kind: string; snippet: string; ts: number | null };
 
 // Snippet markers that can never appear in JSON-decoded text from the logs' visible content.
 export const MARK_START = "\u0002";
@@ -106,7 +104,7 @@ export function search(q: string, opts: { projectId?: string; includeTools?: boo
 
   return db()
     .prepare(
-      `SELECT ${SESSION_COLS}, m.uuid, m.kind, m.ts,
+      `SELECT ${SESSION_COLS}, m.uuid, m.rowid AS block, m.kind, m.ts,
          snippet(messages_fts, 0, '${MARK_START}', '${MARK_END}', '…', 16) AS snippet
        FROM messages_fts
        JOIN messages m ON m.rowid = messages_fts.rowid
