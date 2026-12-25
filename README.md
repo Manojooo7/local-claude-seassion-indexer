@@ -50,7 +50,7 @@ A session that appears in several folders is stored once.
 - It is incremental: unchanged files are skipped, and a file that grew is read
   from where the last scan stopped.
 - Subagent logs (`<session>/subagents/*.jsonl`) are indexed into their session and
-  shown behind **Show system & subagents**.
+  shown behind **System & subagents**.
 - Lines it can't parse are counted and skipped. The log format is not an official
   API, so the parser keeps what it recognises and ignores the rest.
 - From the command line: `npm run ingest`.
@@ -68,22 +68,39 @@ passwords, private keys and `user:password@` URLs are masked when shown. This is
 pattern-based, so treat it as a safety net rather than a guarantee. The index
 itself stores the logs unchanged, so keep `index.db` as private as `~/.claude`.
 
+## UI
+
+Built with [shadcn/ui](https://ui.shadcn.com) components (in `components/ui/`, owned
+by this repo) and [Lucide](https://lucide.dev) icons. Add another component with
+`npx shadcn@latest add <name>`; `components.json` holds the settings. Light, dark
+or system theme is picked from the menu next to the app name.
+
 ## Tests
 
 ```bash
-npm test            # parser, redaction, paging, and a full ingest of fixtures/
+npm test             # unit and component tests (Vitest)
+npm run test:watch   # the same, re-running on change
+npm run test:e2e     # end-to-end tests in a real browser (Playwright)
 npm run typecheck
 ```
 
+- `tests/unit/` holds the parser, redaction, paging and formatting tests, an
+  end-to-end ingest of `fixtures/`, and component tests that run in jsdom with
+  Testing Library (files starting with `// @vitest-environment jsdom`).
+- `e2e/` holds the Playwright tests. They build the app and start it on port 3311
+  with its own data in your temp folder (`claude-history-e2e`), indexed from
+  `fixtures/` plus a generated 400-turn session, so your real history is never
+  touched. First time only: `npx playwright install chromium`.
+
 They also run on every push and pull request (`.github/workflows/ci.yml`).
 If Claude Code changes its log format, add a sample line to `fixtures/` and a test
-in `tests/` before changing the parser.
+in `tests/unit/` before changing the parser.
 
 ## Layout
 
 ```
 app/                 pages: recent, project, session, search, settings; server actions
-components/          shared UI (server) and the few client components
+components/          app components; components/ui/ holds the shadcn/ui primitives
 lib/config.ts        config.json, folder detection
 lib/db.ts            SQLite schema (projects, sessions, messages + FTS5)
 lib/parser.ts        one .jsonl line → rows
@@ -91,7 +108,8 @@ lib/ingest.ts        scanning and incremental indexing
 lib/queries.ts       read queries and search
 lib/redact.ts        secret masking for display
 lib/turns.ts         grouping blocks into turns, and paging
-tests/               node:test suites (run with npm test)
+tests/unit/          Vitest unit and component tests
+e2e/                 Playwright end-to-end tests
 proxy.ts             localhost-only guard
 instrumentation.ts   startup scan and auto-rescan
 fixtures/            sample logs to try it without real data

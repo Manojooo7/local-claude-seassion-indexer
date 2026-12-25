@@ -1,6 +1,6 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
-import { parseLine, toolLabel } from "../lib/parser";
+import { parseLine, toolLabel } from "../../lib/parser";
 
 const base = { uuid: "u1", sessionId: "s1", timestamp: "2026-01-02T03:04:05Z", cwd: "/repo", gitBranch: "main" };
 const line = (o: object) => JSON.stringify({ ...base, ...o });
