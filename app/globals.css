@@ -110,13 +110,3 @@ mark { @apply rounded-sm bg-highlight/60 px-0.5 text-inherit; }
   @apply rounded-md ring-2 ring-highlight ring-offset-2 ring-offset-background;
   scroll-margin-top: 9rem;
 }
-
-/* Temporary: classes used by the pages before they move to shadcn components. */
-@layer components {
-  .btn { @apply inline-flex items-center justify-center gap-1 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50; }
-  .btn-ghost { @apply inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs hover:bg-accent; }
-  .input { @apply w-full rounded-md border border-input bg-transparent px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-ring/50; }
-  .muted { @apply text-muted-foreground; }
-}
-details > summary { list-style: none; cursor: pointer; }
-details > summary::-webkit-details-marker { display: none; }
