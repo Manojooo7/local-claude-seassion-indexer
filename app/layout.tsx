@@ -3,6 +3,9 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { listProjects } from "@/lib/queries";
+import { ThemeProvider } from "@/components/theme-provider";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 
 export const metadata: Metadata = { title: "Claude History" };
 
@@ -11,8 +14,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const projects = listProjects();
 
   return (
-    <html lang="en">
-      <body className="antialiased">
+    <html lang="en" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
+      <body>
+        <ThemeProvider>
         <div className="flex min-h-screen">
           <aside className="w-72 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 flex flex-col h-screen sticky top-0">
             <div className="p-4 space-y-3 border-b border-zinc-200 dark:border-zinc-800">
@@ -52,6 +56,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </aside>
           <main className="flex-1 min-w-0">{children}</main>
         </div>
+        </ThemeProvider>
       </body>
     </html>
   );
