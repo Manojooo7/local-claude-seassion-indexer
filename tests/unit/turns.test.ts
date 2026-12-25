@@ -1,6 +1,6 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
-import { buildTurns, paginate, pageOfTurn, turnOfBlock, optionsToShow, type OutlineRow } from "../lib/turns";
+import { buildTurns, paginate, pageOfTurn, turnOfBlock, optionsToShow, type OutlineRow } from "../../lib/turns";
 
 let id = 0;
 const row = (uuid: string, kind: string, extra: Partial<OutlineRow> = {}): OutlineRow => ({
@@ -77,4 +77,20 @@ test("pageOfTurn", () => {
   assert.equal(pageOfTurn(turns, "t0", 10), 1);
   assert.equal(pageOfTurn(turns, "t10", 10), 2);
   assert.equal(pageOfTurn(turns, "nope", 10), undefined);
+});
+
+test("groupSidechains frames each run of subagent turns once", async () => {
+  const { groupSidechains } = await import("../../lib/turns");
+  const t = (s: boolean, n: string) => ({ uuid: n, sidechain: s });
+  const groups = groupSidechains([t(false, "a"), t(true, "b"), t(true, "c"), t(false, "d"), t(true, "e")]);
+  assert.deepEqual(
+    groups.map((g) => [g.sidechain, g.turns.map((x) => x.uuid).join("")]),
+    [
+      [false, "a"],
+      [true, "bc"],
+      [false, "d"],
+      [true, "e"],
+    ]
+  );
+  assert.deepEqual(groupSidechains([]), []);
 });
