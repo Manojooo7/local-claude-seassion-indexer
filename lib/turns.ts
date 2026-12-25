@@ -76,6 +76,17 @@ export function optionsToShow(row: OutlineRow | undefined, opts: TurnOptions): T
   };
 }
 
+/** Runs of consecutive subagent turns, so the page can frame each run once. */
+export function groupSidechains<T extends { sidechain: boolean }>(turns: T[]): { sidechain: boolean; turns: T[] }[] {
+  const groups: { sidechain: boolean; turns: T[] }[] = [];
+  for (const t of turns) {
+    const last = groups[groups.length - 1];
+    if (last && last.sidechain === t.sidechain) last.turns.push(t);
+    else groups.push({ sidechain: t.sidechain, turns: [t] });
+  }
+  return groups;
+}
+
 export const PAGE_SIZE = 150;
 
 /** 1-based page number of the turn with this uuid, or undefined if no shown turn has it. */

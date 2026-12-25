@@ -1,5 +1,5 @@
 // End-to-end: index a copy of fixtures/ into a temporary data folder.
-import { test, before, after } from "node:test";
+import { test, beforeAll, afterAll } from "vitest";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -14,12 +14,12 @@ const STRIPE = "11111111-aaaa-4aaa-8aaa-000000000001";
 const BLOG = "22222222-bbbb-4bbb-8bbb-000000000002";
 const blogFile = () => path.join(logs, "projects", "-Users-demo-code-blog", `${BLOG}.jsonl`);
 
-let ingestAll: typeof import("../lib/ingest").ingestAll;
-let db: typeof import("../lib/db").db;
-let detectSource: typeof import("../lib/config").detectSource;
+let ingestAll: typeof import("../../lib/ingest").ingestAll;
+let db: typeof import("../../lib/db").db;
+let detectSource: typeof import("../../lib/config").detectSource;
 
-before(async () => {
-  fs.cpSync(path.join(__dirname, "..", "fixtures"), logs, { recursive: true });
+beforeAll(async () => {
+  fs.cpSync(path.resolve("fixtures"), logs, { recursive: true });
   fs.mkdirSync(home, { recursive: true });
   fs.writeFileSync(
     path.join(home, "config.json"),
@@ -34,11 +34,11 @@ before(async () => {
       autoScanSeconds: 0,
     })
   );
-  ({ ingestAll } = await import("../lib/ingest"));
-  ({ db } = await import("../lib/db"));
-  ({ detectSource } = await import("../lib/config"));
+  ({ ingestAll } = await import("../../lib/ingest"));
+  ({ db } = await import("../../lib/db"));
+  ({ detectSource } = await import("../../lib/config"));
 });
-after(() => {
+afterAll(() => {
   db().close();
   fs.rmSync(tmp, { recursive: true, force: true });
 });

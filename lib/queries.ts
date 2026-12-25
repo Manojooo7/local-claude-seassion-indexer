@@ -71,9 +71,8 @@ export function blockTexts(rowids: number[]): Map<number, string> {
 
 export type SearchHit = SessionRow & { uuid: string; block: number; kind: string; snippet: string; ts: number | null };
 
-// Snippet markers that can never appear in JSON-decoded text from the logs' visible content.
-export const MARK_START = "\u0002";
-export const MARK_END = "\u0003";
+import { MARK_START, MARK_END } from "./markers";
+export { MARK_START, MARK_END };
 
 /**
  * Full-text search. Each word is quoted, so FTS syntax in user input is treated as plain text;

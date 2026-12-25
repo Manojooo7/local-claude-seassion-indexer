@@ -1,19 +1,36 @@
+import Link from "next/link";
 import { connection } from "next/server";
+import { FolderSearch } from "lucide-react";
 import { recentSessions, stats } from "@/lib/queries";
-import { SessionList, when } from "@/components/ui";
+import { ago, plural } from "@/lib/format";
+import { PageHeader } from "@/components/page-header";
+import { DeletedNotice } from "@/components/deleted-notice";
+import { SessionList } from "@/components/session-list";
+import { EmptyState } from "@/components/empty-state";
+import { Button } from "@/components/ui/button";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   await connection();
+  const { deleted } = await searchParams;
   const s = stats();
+  const sessions = recentSessions(100);
   return (
-    <div className="mx-auto max-w-4xl p-8 space-y-6">
-      <header>
-        <h1 className="text-2xl font-semibold">Recent sessions</h1>
-        <p className="text-sm muted">
-          {s.sessions} sessions in {s.projects} projects · last scan {s.lastIngest ? when(s.lastIngest.at) : "never"}
-        </p>
-      </header>
-      <SessionList sessions={recentSessions(100)} />
+    <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 md:px-8">
+      <PageHeader
+        title="Recent sessions"
+        description={`${plural(s.sessions, "session")} in ${plural(s.projects, "project")} · last scan ${ago(s.lastIngest?.at)}`}
+      />
+      {deleted && <DeletedNotice />}
+      {sessions.length ? (
+        <SessionList sessions={sessions} />
+      ) : (
+        <EmptyState icon={FolderSearch} title="No sessions yet">
+          <p>Add the folder that holds your Claude Code logs, usually ~/.claude/projects.</p>
+          <Button asChild size="sm" className="mt-4">
+            <Link href="/settings">Open settings</Link>
+          </Button>
+        </EmptyState>
+      )}
     </div>
   );
 }

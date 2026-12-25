@@ -1,13 +1,38 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import {
+  Bot,
+  Brain,
+  CalendarClock,
+  ChevronLeft,
+  ChevronRight,
+  FolderClosed,
+  GitBranch,
+  MessageSquare,
+  Timer,
+  Trash2,
+} from "lucide-react";
 import { getSession, sessionOutline, blockTexts } from "@/lib/queries";
-import { buildTurns, paginate, pageOfTurn, turnOfBlock, optionsToShow, PAGE_SIZE, type OutlineRow } from "@/lib/turns";
+import {
+  buildTurns,
+  groupSidechains,
+  paginate,
+  pageOfTurn,
+  turnOfBlock,
+  optionsToShow,
+  PAGE_SIZE,
+  type OutlineRow,
+} from "@/lib/turns";
 import { readConfig } from "@/lib/config";
 import { redact } from "@/lib/redact";
-import { toolLabel } from "@/lib/parser";
-import { Markdown, when, duration } from "@/components/ui";
-import { CopyButton } from "@/components/client";
+import { duration, plural, when } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { Block } from "@/components/session-blocks";
+import { CopyButton } from "@/components/copy-button";
+import { ConfirmAction } from "@/components/confirm-action";
+import { deleteSession } from "@/app/actions";
+import { Button } from "@/components/ui/button";
 
 type Search = { thinking?: string; meta?: string; page?: string; at?: string; block?: string };
 
@@ -73,154 +98,152 @@ export default async function SessionPage({
 
   const pager =
     view.pages > 1 ? (
-      <nav className="flex items-center justify-between py-3 text-xs muted" aria-label="Pages">
-        {view.page > 1 ? (
-          <Link className="btn-ghost" href={href({ page: String(view.page - 1) })}>
-            ← Earlier
-          </Link>
-        ) : (
-          <span />
-        )}
-        <span>
+      <nav className="flex items-center justify-between gap-2 py-4" aria-label="Pages">
+        <Button asChild={view.page > 1} variant="outline" size="sm" disabled={view.page <= 1}>
+          {view.page > 1 ? (
+            <Link href={href({ page: String(view.page - 1) })}>
+              <ChevronLeft /> Earlier
+            </Link>
+          ) : (
+            <span>
+              <ChevronLeft /> Earlier
+            </span>
+          )}
+        </Button>
+        <span className="text-xs tabular-nums text-muted-foreground">
           Turns {view.start + 1}–{view.start + view.items.length} of {view.total} · page {view.page} of {view.pages}
         </span>
-        {view.page < view.pages ? (
-          <Link className="btn-ghost" href={href({ page: String(view.page + 1) })}>
-            Later →
-          </Link>
-        ) : (
-          <span />
-        )}
+        <Button asChild={view.page < view.pages} variant="outline" size="sm" disabled={view.page >= view.pages}>
+          {view.page < view.pages ? (
+            <Link href={href({ page: String(view.page + 1) })}>
+              Later <ChevronRight />
+            </Link>
+          ) : (
+            <span>
+              Later <ChevronRight />
+            </span>
+          )}
+        </Button>
       </nav>
     ) : null;
 
-  return (
-    <div className="mx-auto max-w-4xl p-8">
-      <header className="sticky top-0 z-10 -mx-8 mb-6 border-b border-zinc-200 bg-white/90 px-8 py-4 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
-        <Link href={`/p/${session.project_id}`} className="text-xs muted hover:underline">
-          📁 {session.project_name}
-        </Link>
-        <h1 className="text-xl font-semibold">{session.title || "Untitled session"}</h1>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs muted">
-          <span>{when(session.started_at)}</span>
-          {duration(session.started_at, session.ended_at) && <span>{duration(session.started_at, session.ended_at)}</span>}
-          {session.git_branch && session.git_branch !== "HEAD" && <span>⎇ {session.git_branch}</span>}
-          <span>{session.prompt_count} prompts</span>
-          <span className="flex-1" />
-          <Link className="btn-ghost" href={toggle("thinking", showThinking)}>
-            {showThinking ? "Hide" : "Show"} thinking
-          </Link>
-          <Link className="btn-ghost" href={toggle("meta", showMeta)}>
-            {showMeta ? "Hide" : "Show"} system & subagents
-          </Link>
-          <CopyButton
-            label="Copy resume command"
-            text={`cd ${JSON.stringify(session.project_cwd.replace(/^\?/, ""))} && claude --resume ${session.id}`}
+  const renderTurn = (t: (typeof view.items)[number]) => (
+    <section key={t.uuid} id={`m-${t.uuid}`} className="turn space-y-2">
+      {t.blocks.map((b) => {
+        const result = b.kind === "tool_use" && b.tool_use_id ? resultFor.get(b.tool_use_id) : undefined;
+        return (
+          <Block
+            key={b.rowid}
+            b={b}
+            text={textOf(b)}
+            result={result}
+            resultText={result ? textOf(result) : ""}
+            target={targetRowid}
+            sidechain={t.sidechain}
+            clean={clean}
           />
+        );
+      })}
+    </section>
+  );
+
+  const d = duration(session.started_at, session.ended_at);
+  const meta = "inline-flex items-center gap-1.5 [&_svg]:size-3.5";
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 md:px-8">
+      <header className="sticky top-14 z-10 -mx-4 border-b bg-background/95 px-4 pt-6 pb-4 backdrop-blur md:top-0 md:-mx-8 md:px-8">
+        <nav className="flex items-center gap-1 text-xs text-muted-foreground" aria-label="Breadcrumb">
+          <Link href={`/p/${session.project_id}`} className="inline-flex items-center gap-1.5 hover:text-foreground">
+            <FolderClosed className="size-3.5" />
+            {session.project_name}
+          </Link>
+          <ChevronRight className="size-3.5" />
+          <span>Session</span>
+        </nav>
+        <h1 className="mt-2 text-xl font-semibold tracking-tight">{session.title || "Untitled session"}</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+          <span className={meta}>
+            <CalendarClock />
+            {when(session.started_at)}
+          </span>
+          {d && (
+            <span className={meta}>
+              <Timer />
+              {d}
+            </span>
+          )}
+          {session.git_branch && session.git_branch !== "HEAD" && (
+            <span className={meta}>
+              <GitBranch />
+              {session.git_branch}
+            </span>
+          )}
+          <span className={meta}>
+            <MessageSquare />
+            {plural(session.prompt_count, "prompt")}
+          </span>
+          <span className="flex-1" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant={showThinking ? "secondary" : "outline"} size="sm">
+              <Link href={toggle("thinking", showThinking)} aria-pressed={showThinking}>
+                <Brain />
+                Thinking
+              </Link>
+            </Button>
+            <Button asChild variant={showMeta ? "secondary" : "outline"} size="sm">
+              <Link href={toggle("meta", showMeta)} aria-pressed={showMeta}>
+                <Bot />
+                System & subagents
+              </Link>
+            </Button>
+            <CopyButton
+              label="Copy resume command"
+              text={`cd ${JSON.stringify(session.project_cwd.replace(/^\?/, ""))} && claude --resume ${session.id}`}
+            />
+            <ConfirmAction
+              action={deleteSession.bind(null, session.id)}
+              title="Delete this session from the index?"
+              confirmLabel="Delete session"
+              className="text-muted-foreground hover:text-destructive"
+              description={
+                <>
+                  <p>
+                    Its messages and subagent messages are removed from search and from this app. The original .jsonl log
+                    is not touched, and Claude Code can still resume it.
+                  </p>
+                  <p>
+                    Scans will not add it back while the log exists. You can restore it under Settings → Deleted
+                    sessions.
+                  </p>
+                </>
+              }
+            >
+              <Trash2 />
+              Delete
+            </ConfirmAction>
+          </div>
         </div>
       </header>
 
       {pager}
-      <div className="space-y-4">
-        {view.items.map((t) => (
-          <section
-            key={t.uuid}
-            id={`m-${t.uuid}`}
-            className={`turn space-y-2 ${t.sidechain ? "ml-6 border-l-2 border-violet-300 pl-4 dark:border-violet-700" : ""}`}
-          >
-            {t.blocks.map((b) => (
-              <Block
-                key={b.rowid}
-                b={b}
-                text={textOf(b)}
-                result={b.kind === "tool_use" && b.tool_use_id ? resultFor.get(b.tool_use_id) : undefined}
-                resultText={b.kind === "tool_use" && b.tool_use_id && resultFor.get(b.tool_use_id) ? textOf(resultFor.get(b.tool_use_id)!) : ""}
-                target={targetRowid}
-                clean={clean}
-              />
-            ))}
-          </section>
-        ))}
-        {turns.length === 0 && <p className="muted">This session has no visible messages.</p>}
+      <div className={cn("space-y-4", !pager && "pt-6")}>
+        {groupSidechains(view.items).map((g) =>
+          g.sidechain ? (
+            <div key={g.turns[0].uuid} className="ml-4 space-y-4 border-l-2 pl-4" data-sidechain>
+              <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Bot className="size-3.5" />
+                Subagent
+              </div>
+              {g.turns.map(renderTurn)}
+            </div>
+          ) : (
+            g.turns.map(renderTurn)
+          )
+        )}
+        {turns.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">This session has no visible messages.</p>}
       </div>
-      {pager}
+      <div className="pb-10">{pager}</div>
     </div>
   );
-}
-
-function Block({
-  b,
-  text,
-  result,
-  resultText,
-  target,
-  clean,
-}: {
-  b: OutlineRow;
-  text: string;
-  result?: OutlineRow;
-  resultText: string;
-  target?: number;
-  clean: (t: string) => string;
-}) {
-  const id = `b-${b.rowid}`;
-  switch (b.kind) {
-    case "prompt":
-      return (
-        <div id={id} className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-zinc-100 px-4 py-3 dark:bg-zinc-800">
-          <div className="mb-1 text-[11px] uppercase tracking-wide muted">You · {when(b.ts)}</div>
-          <Markdown text={clean(text)} />
-        </div>
-      );
-    case "text":
-      return (
-        <div id={id} className="px-1">
-          <Markdown text={clean(text)} />
-        </div>
-      );
-    case "thinking":
-      return (
-        <details id={id} open={target === b.rowid} className="rounded-md border border-dashed border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
-          <summary className="muted">Thinking</summary>
-          <div className="mt-2 whitespace-pre-wrap text-sm muted">{clean(text)}</div>
-        </details>
-      );
-    case "tool_use":
-      return (
-        <details
-          id={id}
-          open={target !== undefined && (target === b.rowid || target === result?.rowid)}
-          className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-sm dark:border-zinc-800 dark:bg-zinc-900">
-          <summary className="font-mono text-xs">
-            {toolLabel(b.tool_name ?? "tool", text)}
-            {result?.is_error ? <span className="ml-2 text-red-600 dark:text-red-400">error</span> : null}
-          </summary>
-          <pre className="mt-2 max-h-96 overflow-auto rounded bg-zinc-900 p-3 text-xs text-zinc-100">{clean(text)}</pre>
-          {result && (
-            <>
-              <div className="mt-2 text-[11px] uppercase tracking-wide muted">Result</div>
-              <pre
-                id={result ? `b-${result.rowid}` : undefined}
-                className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-zinc-900 p-3 text-xs text-zinc-100">
-                {clean(resultText) || "(empty)"}
-              </pre>
-            </>
-          )}
-        </details>
-      );
-    case "tool_result":
-      return (
-        <details id={id} open={target === b.rowid} className="rounded-md border border-zinc-200 px-3 py-1.5 text-sm dark:border-zinc-800">
-          <summary className="font-mono text-xs muted">Tool result</summary>
-          <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap text-xs">{clean(text)}</pre>
-        </details>
-      );
-    default:
-      return (
-        <details id={id} open={target === b.rowid} className="text-xs muted">
-          <summary>System message</summary>
-          <pre className="mt-1 whitespace-pre-wrap">{clean(text)}</pre>
-        </details>
-      );
-  }
 }

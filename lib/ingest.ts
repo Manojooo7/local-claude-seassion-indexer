@@ -16,7 +16,11 @@ export type IngestResult = {
   errors: string[];
 };
 
-const CHUNK = 8 * 1024 * 1024;
+/** Bytes read per batch. Each batch is parsed, stored and committed before the next one. */
+const READ_CHUNK = 1024 * 1024;
+/** `files.mtime_ms` of a file whose scan has not finished yet; never matches a real mtime. */
+const IN_PROGRESS = -1;
+const yieldToEventLoop = () => new Promise<void>((r) => setImmediate(r));
 const g = globalThis as unknown as { __ingestRunning?: Promise<IngestResult> };
 
 /** Runs one ingest at a time; concurrent callers share the running one. */
@@ -29,6 +33,11 @@ export function ingestAll(): Promise<IngestResult> {
       });
   }
   return g.__ingestRunning;
+}
+
+/** Resolves once no scan is running, so a delete cannot race with a scan writing the same rows. */
+export async function ingestIdle(): Promise<void> {
+  while (g.__ingestRunning) await g.__ingestRunning.catch(() => undefined);
 }
 
 async function runIngest(): Promise<IngestResult> {
@@ -77,9 +86,9 @@ async function runIngest(): Promise<IngestResult> {
       for (const job of jobs) {
         result.filesSeen++;
         try {
-          ingestFile(src, job, dir, result, touched);
+          await ingestFile(src, job, dir, result, touched);
           // Give the server a chance to answer requests between files during a long first scan.
-          await new Promise((r) => setImmediate(r));
+          await yieldToEventLoop();
         } catch (e) {
           result.errors.push(`${path.basename(job.file)}: ${(e as Error).message}`);
         }
@@ -112,9 +121,11 @@ function subagentFiles(sessionDir: string): string[] {
 
 type FileRow = { size: number; mtime_ms: number; byte_offset: number; bad_lines: number };
 
-function ingestFile(src: Source, job: FileJob, projectDir: string, result: IngestResult, touched: Set<string>) {
+async function ingestFile(src: Source, job: FileJob, projectDir: string, result: IngestResult, touched: Set<string>) {
   const { file, sessionId } = job;
   const conn = db();
+  // Deleted by the user: leave it out of the index even though the log is still there.
+  if (conn.prepare("SELECT 1 FROM deleted_sessions WHERE id = ?").get(sessionId)) return;
   const st = fs.statSync(file);
   const mtime = Math.floor(st.mtimeMs);
   const row = conn.prepare("SELECT size, mtime_ms, byte_offset, bad_lines FROM files WHERE path = ?").get(file) as
@@ -132,56 +143,71 @@ function ingestFile(src: Source, job: FileJob, projectDir: string, result: Inges
 
   result.filesRead++;
   const ctx = new SessionWriter(sessionId, projectDir, job.subagent);
+  const saveFile = conn.prepare(
+    `INSERT INTO files(path, source_id, session_id, size, mtime_ms, byte_offset, bad_lines)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(path) DO UPDATE SET source_id = excluded.source_id, session_id = excluded.session_id,
+       size = excluded.size, mtime_ms = excluded.mtime_ms, byte_offset = excluded.byte_offset, bad_lines = excluded.bad_lines`
+  );
+
+  /**
+   * Store a batch of complete lines together with how far the file has been read, in one
+   * transaction. Until the file is finished its mtime is saved as IN_PROGRESS, so a scan that
+   * stops partway (crash, quit, read error) leaves a row the next scan treats as changed and
+   * resumes from `byte_offset`; the lines and the offset can never disagree.
+   */
+  const commit = (lines: string[], upTo: number, mtimeMs: number) => {
+    let read = 0;
+    let badHere = 0;
+    conn.transaction(() => {
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        read++;
+        const p = parseLine(line);
+        if (p) ctx.write(p);
+        else badHere++;
+      }
+      saveFile.run(file, src.id, sessionId, st.size, mtimeMs, upTo, bad + badHere);
+    })();
+    // Count only once the transaction has committed, so a failed batch is not counted.
+    bad += badHere;
+    result.linesRead += read;
+    result.badLines += badHere;
+    offset = upTo;
+  };
 
   const fd = fs.openSync(file, "r");
   try {
-    let carry = "";
+    // Bytes after the last newline seen so far: the start of a line still being read.
+    // Kept as raw bytes, so a UTF-8 character split across two reads is decoded whole.
+    let tail: Buffer[] = [];
     let pos = offset;
-    const buf = Buffer.alloc(CHUNK);
     while (pos < st.size) {
-      const n = fs.readSync(fd, buf, 0, Math.min(CHUNK, st.size - pos), pos);
+      const buf = Buffer.allocUnsafe(Math.min(READ_CHUNK, st.size - pos));
+      const n = fs.readSync(fd, buf, 0, buf.length, pos);
       if (n <= 0) break;
       pos += n;
-      const text = carry + buf.toString("utf8", 0, n);
-      const lines = text.split("\n");
-      carry = lines.pop() ?? "";
-      const committed = pos - Buffer.byteLength(carry, "utf8");
-      conn.transaction(() => {
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          result.linesRead++;
-          const p = parseLine(line);
-          if (!p) {
-            bad++;
-            result.badLines++;
-          }
-          else ctx.write(p);
-        }
-      })();
-      offset = committed;
+      const chunk = buf.subarray(0, n);
+      const nl = chunk.lastIndexOf(0x0a);
+      if (nl === -1) {
+        tail.push(chunk); // one very long line: keep collecting it
+      } else {
+        const complete = Buffer.concat([...tail, chunk.subarray(0, nl)]);
+        tail = [chunk.subarray(nl + 1)];
+        commit(complete.toString("utf8").split("\n"), pos - (n - nl - 1), IN_PROGRESS);
+      }
+      // A big log can take seconds to index: let the server answer requests between batches.
+      if (pos < st.size) await yieldToEventLoop();
     }
     // Last line without a trailing newline: keep it only if it is complete JSON,
     // otherwise Claude Code is probably still writing it and we pick it up next time.
-    if (carry.trim()) {
-      const p = parseLine(carry);
-      if (p) {
-        result.linesRead++;
-        conn.transaction(() => ctx.write(p))();
-        offset = st.size;
-      }
-    }
+    const last = Buffer.concat(tail).toString("utf8");
+    if (last.trim() && parseLine(last)) commit([last], st.size, mtime);
+    else saveFile.run(file, src.id, sessionId, st.size, mtime, offset, bad);
   } finally {
     fs.closeSync(fd);
   }
 
-  conn
-    .prepare(
-      `INSERT INTO files(path, source_id, session_id, size, mtime_ms, byte_offset, bad_lines)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(path) DO UPDATE SET source_id = excluded.source_id, session_id = excluded.session_id,
-         size = excluded.size, mtime_ms = excluded.mtime_ms, byte_offset = excluded.byte_offset, bad_lines = excluded.bad_lines`
-    )
-    .run(file, src.id, sessionId, st.size, mtime, offset, bad);
   if (ctx.used) touched.add(sessionId);
 }
 
