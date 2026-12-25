@@ -1,0 +1,212 @@
+# User guide
+
+- [Install and run](#install-and-run)
+- [Folders](#folders)
+- [Reading a session](#reading-a-session)
+- [Search](#search)
+- [Settings](#settings)
+- [Your data](#your-data)
+- [Updating](#updating)
+- [Troubleshooting](#troubleshooting)
+- [FAQ](#faq)
+
+## Install and run
+
+You need [Node.js](https://nodejs.org) 20.9 or newer (check with `node -v`).
+
+```bash
+git clone https://github.com/Manojooo7/local-claude-seassion-indexer.git claude-history
+cd claude-history
+npm install
+npm run build
+npm start
+```
+
+Open <http://127.0.0.1:3210>. Leave the terminal open while you use it; press
+`Ctrl+C` to stop it. Next time, `npm start` is enough.
+
+`npm run dev` also works and reloads as you edit the code. It's for working on the
+app itself, not for everyday use: it's slower, and Next.js's development server
+checks the npm registry once for a newer Next.js version (see [Privacy](privacy.md)).
+
+**The first scan.** On first start the app looks for `~/.claude/projects` and, if
+it's there, adds it and starts indexing. Pages work while it indexes; a large
+history (hundreds of MB) takes a minute or two the first time. Later scans read
+only what changed, so they take milliseconds.
+
+## Folders
+
+Open **Settings** to see your folders and add more. You can add three kinds:
+
+| Kind | What it looks like | Example |
+|---|---|---|
+| Projects folder | Subfolders, each holding `.jsonl` files | `~/.claude/projects` |
+| Single project | `.jsonl` files directly inside | `~/.claude/projects/-Users-me-code-api` |
+| Backup | Either of the above, copied from somewhere else | `/Volumes/USB/claude-backup` |
+
+The app works out which kind a folder is. If a folder has no session files, or
+doesn't exist, it says so and doesn't add it. `~` means your home folder.
+
+- **Label**: a name for the folder, so you can tell them apart in Settings.
+- **Pause**: stops scanning that folder. What's already indexed stays.
+- **Remove**: removes the folder from the list. What's already indexed stays,
+  because the index is your backup. To clear it out, see [Your data](#your-data).
+
+The same session in two folders (say, your live folder and a backup) is stored
+once, and the messages from both are merged.
+
+## Reading a session
+
+Click a session on the home page, a project page or a search result.
+
+- **The header** shows the title, project folder, git branch, start time, length
+  and message count. **Copy resume command** copies
+  `cd "<project>" && claude --resume <session id>` for your terminal.
+- **Your prompts and Claude's replies** are shown as a conversation. Claude's
+  Markdown is formatted; code blocks keep their spacing.
+- **Tool calls** are collapsed to one line with an icon, such as `Bash · Run tests`
+  or `Edit · app/page.tsx`. Click it to see the input and the result. Failed calls
+  have an **Error** badge.
+- **Thinking** shows Claude's thinking blocks, when the log has them.
+- **System & subagents** shows system messages, and the work of subagents (the
+  Task/Agent tool) framed under the message that started them. The prompt Claude
+  gave a subagent is labelled **Task from Claude**.
+- **Pages**: a session with more than 150 turns is split into pages. A turn is one
+  prompt of yours and everything that followed until your next prompt. Use
+  **Earlier** and **Later** at the top or bottom.
+- **Images in messages aren't loaded.** They show as a placeholder with the
+  image's address, so viewing a session never contacts another site. Links work
+  and open in a new tab.
+
+## Search
+
+Type in the search box on any page, or on a project page to search that project.
+
+- **Words match in any order**: `stripe webhook` finds messages with both words.
+- **Prefix**: end a word with `*`. `migrat*` matches migrate, migration, migrations.
+- **Exact words only**: searching `test` doesn't match `testing`; use `test*`.
+- **Case and accents don't matter.**
+- Search syntax like `AND`, `OR`, `NEAR` or quotes is treated as plain words.
+- **What's searched**: by default, your prompts and Claude's replies. Turn on
+  **Tool output** to also search tool calls, their output and thinking. That finds
+  commands, file contents and error messages.
+- **Project**: limit the search to one project.
+
+Results are ranked by relevance, up to 100. Click one to open the session at that
+exact message, highlighted. If the match is inside a collapsed tool call, or in a
+subagent, it opens that for you.
+
+## Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| Hide secrets | On | Masks things that look like API keys, tokens, passwords, private keys and `user:password@` in URLs, everywhere text is shown |
+| Rescan every | 60 seconds | How often to look for new or changed logs. `0` turns it off; then scan with **Rescan now** |
+
+**About Hide secrets.** It recognises common formats (Anthropic, OpenAI, GitHub,
+AWS, Slack and Google keys, JWTs, PEM private keys) and `NAME=value` pairs whose
+name contains SECRET, TOKEN, PASSWORD, API_KEY and similar. It's a safety net for
+screen sharing, not a guarantee: a secret in an unusual format can still show. It
+changes only what's displayed; the index keeps the original text.
+
+The page also shows how many projects, sessions and message blocks are indexed,
+and the result of the last scan, including any files it couldn't read.
+
+## Your data
+
+Everything the app saves is in one folder:
+
+| File | What's in it |
+|---|---|
+| `~/.claude-history/config.json` | Your folders and settings |
+| `~/.claude-history/index.db` | The index: every message, tool call and result it has read |
+| `~/.claude-history/index.db-wal`, `-shm` | SQLite's working files, part of the index |
+
+On Windows, `~` is your user folder, such as `C:\Users\you`.
+
+To keep it somewhere else, set `CLAUDE_HISTORY_HOME` before starting:
+
+```bash
+CLAUDE_HISTORY_HOME=/path/to/folder npm start
+```
+
+**The index is a copy of your logs**, including anything sensitive Claude saw:
+file contents, command output, and secrets. Keep it as private as `~/.claude`.
+Don't commit it to git or put it in a shared folder.
+
+**Back up** by stopping the app and copying `~/.claude-history`. Or keep a copy of
+`~/.claude/projects` itself and add it as a folder; that works on any computer.
+
+**Move to a new computer**: copy `~/.claude-history` across, or add a copy of the
+old `~/.claude/projects` as a folder in Settings.
+
+**Start over**: stop the app and delete `index.db` (and its `-wal` and `-shm`
+files). It rebuilds from the logs that still exist on the next start. Sessions
+whose logs are gone are lost then, so keep a copy first if you want them.
+
+**Remove the app completely**: delete the app's folder and `~/.claude-history`.
+Nothing else is installed anywhere.
+
+## Updating
+
+```bash
+git pull
+npm install
+npm run build
+npm start
+```
+
+Your index and settings are kept.
+
+## Troubleshooting
+
+**`npm install` fails while building better-sqlite3.** It downloads a ready-made
+binary for your Node.js version. If none exists for your platform, it compiles one
+and needs build tools: Xcode Command Line Tools on macOS
+(`xcode-select --install`), `build-essential` and `python3` on Linux, or the
+"Desktop development with C++" workload of Visual Studio Build Tools on Windows.
+Using an LTS Node.js version usually avoids this.
+
+**`Error: The module was compiled against a different Node.js version`.** You
+changed Node.js versions since installing. Run `npm rebuild better-sqlite3`.
+
+**Port 3210 is in use.** Start it on another port:
+`node scripts/next.mjs start -H 127.0.0.1 -p 3300` (the launcher keeps Next.js
+telemetry off; see [Privacy](privacy.md)).
+
+**"Forbidden: this app only serves localhost."** You opened it through an address
+other than `127.0.0.1` or `localhost`, such as your computer's network name or IP.
+That's on purpose; use <http://127.0.0.1:3210>.
+
+**A session is missing.** Check that its folder is listed in Settings and not
+paused, then click **Rescan now**. Files the last scan couldn't read are listed there.
+
+**Messages missing after a Claude Code update.** Lines the parser doesn't
+understand are skipped, not shown as errors (`npm run ingest` prints how many). A
+line Claude Code is still writing is picked up on the next scan. If whole sessions
+look empty after an update, the log format has probably changed; please
+[open an issue](https://github.com/Manojooo7/local-claude-seassion-indexer/issues)
+with the Claude Code version, but **don't paste your logs**.
+
+**`Could not parse config.json`.** It was edited by hand and isn't valid JSON. Fix
+it, or delete it to start with default settings (your index is kept).
+
+## FAQ
+
+**Do I need to install or run a database?** No. SQLite is a library that runs
+inside the app and stores everything in `index.db`. There's no database server.
+
+**Does it work on macOS, Windows and Linux?** It should run anywhere Node.js and
+better-sqlite3 run. CI tests it on Linux; reports from other systems are welcome.
+
+**Does it slow down Claude Code?** No. It only reads the log files, the same way
+any program reads a file, and it reads each part of a file once.
+
+**Can I use it from my phone?** Not over the network: it only answers on this
+computer, because it has no login and your history is private. The layout does
+work on a narrow screen.
+
+**Will it keep sessions after Claude Code deletes them?** Yes, everything it has
+indexed. Claude Code deletes logs older than `cleanupPeriodDays` (30 days by
+default; you can raise it in Claude Code's settings). Keep the app scanning, or
+start it now and then, so it sees sessions before they're deleted.

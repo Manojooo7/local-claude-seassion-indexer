@@ -12,6 +12,10 @@ const projects = path.join(tmp, "projects");
 const projectDir = path.join(projects, "-Users-demo-code-big");
 process.env.CLAUDE_HISTORY_HOME = home; // must be set before the modules below are loaded
 
+// Generating and indexing tens of MB takes a few seconds, more on a slow CI runner than
+// Vitest's 5 s default allows.
+const LARGE_TIMEOUT = 60_000;
+
 const BIG = "33333333-cccc-4ccc-8ccc-000000000003";
 const bigFile = path.join(projectDir, `${BIG}.jsonl`);
 
@@ -116,7 +120,7 @@ test("other work keeps running while one large log is indexed", async () => {
   assert.ok(!text.includes("\uFFFD"));
   const broken = one<{ n: number }>("SELECT COUNT(*) AS n FROM messages WHERE text LIKE '%' || char(65533) || '%'").n;
   assert.equal(broken, 0);
-});
+}, LARGE_TIMEOUT);
 
 test("a scan stopped partway resumes where it stopped", async () => {
   const before = fs.statSync(bigFile).size;
@@ -159,4 +163,4 @@ test("a scan stopped partway resumes where it stopped", async () => {
 
   const third = await ingestAll();
   assert.equal(third.filesRead, 0, "a finished file is not read again");
-});
+}, LARGE_TIMEOUT);

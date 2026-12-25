@@ -19,7 +19,12 @@ const big: string[] = [];
 for (let i = 0; i < 200; i++) {
   const ts = new Date(Date.parse("2026-12-02T10:00:00Z") + i * 1000).toISOString();
   big.push(line(BIG, "/Users/demo/big", "user", `u${i}`, ts, `Prompt number ${i} zebra${i}`));
-  big.push(line(BIG, "/Users/demo/big", "assistant", `a${i}`, ts, [{ type: "text", text: `Reply number ${i}` }]));
+  // The first reply carries a remote "tracking pixel" and an external link: viewing it must not contact example.com.
+  const reply =
+    i === 0
+      ? "Reply number 0 ![tracking pixel](https://example.com/pixel.png?session=demo) see [the docs](https://example.com/docs)"
+      : `Reply number ${i}`;
+  big.push(line(BIG, "/Users/demo/big", "assistant", `a${i}`, ts, [{ type: "text", text: reply }]));
 }
 big.push(JSON.stringify({ type: "ai-title", aiTitle: "Long session", sessionId: BIG }));
 fs.mkdirSync(path.join(E2E_LOGS, "big", "-Users-demo-big"), { recursive: true });

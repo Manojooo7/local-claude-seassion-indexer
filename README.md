@@ -1,21 +1,79 @@
 # Claude History
 
-A local, private browser for your Claude Code session history. It reads the
-`.jsonl` session logs from one or more folders, indexes them into a SQLite file,
-and gives you a project sidebar, a chat-style session view and full-text search.
+A local, private browser and search for your Claude Code session history.
 
-Nothing leaves your machine. The server listens on `127.0.0.1` only and refuses
-requests addressed to any other host name.
+Claude Code saves every session as a `.jsonl` log under `~/.claude/projects`, and
+deletes logs older than 30 days by default. Claude History reads those logs, keeps
+its own searchable copy in one SQLite file on your machine, and lets you browse
+them by project, read a session as a conversation, and search everything you and
+Claude ever wrote.
 
-## Run it
+**Nothing leaves your device.** No account, no cloud, no analytics. The app listens
+on `127.0.0.1` only, never changes your logs, and its pages are not allowed to load
+anything from the internet. [How that is enforced and tested →](docs/privacy.md)
+
+![A session in Claude History](docs/images/session.png)
+
+## What it does
+
+- **Browse** sessions by project, newest first, with titles, git branch, length and duration.
+- **Read** a session as a conversation. Tool calls are collapsed to one line
+  (`Bash · Run webhook tests`) and open with a click. Thinking, system messages and
+  subagent work are hidden until you turn them on. Long sessions are split into pages.
+- **Search** everything with SQLite full-text search. Results highlight the words
+  you searched for and link to the exact message. Tool commands and output can be
+  searched too.
+- **Keep** your history. The index holds on to every message it has read, so a session
+  is still there after Claude Code deletes its log.
+- **Combine** several folders: `~/.claude/projects`, a single project, or a backup
+  copied from another computer. A session that appears twice is stored once.
+- **Mask secrets** on screen. API keys, tokens and passwords that look like secrets
+  are shown as `•••`.
+- **Resume** a session: copy the `cd … && claude --resume <id>` command with one click.
+- Light, dark or system theme. Works at phone width.
+
+| Search | Settings (dark) |
+|---|---|
+| ![Search results with highlighted matches](docs/images/search.png) | ![Settings with three folders](docs/images/settings.png) |
+| **Recent sessions** | **Subagents and system messages (dark)** |
+| ![Home page listing recent sessions](docs/images/home.png) | ![A session with system messages shown](docs/images/session-dark.png) |
+
+<sub>Screenshots use the made-up sample logs in `fixtures/`.</sub>
+
+## What it does not do
+
+- **It doesn't send anything anywhere.** No telemetry, no update checks while
+  running, no crash reports, no fonts or scripts from a CDN.
+- **It doesn't change or delete your logs.** It opens them read-only. Its own data is
+  in `~/.claude-history/` and nowhere else.
+- **It isn't a server for other people.** It answers only requests addressed to
+  `localhost`. Don't put it behind a public proxy: it has no login.
+- **It doesn't talk to Claude.** It doesn't call any AI API, doesn't need an API key,
+  and can't continue a session from the browser. It shows you the command to resume
+  one in your terminal.
+- **It doesn't clean your logs.** Secret masking changes only what is shown on screen;
+  the index keeps the text exactly as Claude Code wrote it. Treat `index.db` as
+  private as `~/.claude` itself.
+- **It isn't official.** It's a community project, not made by or affiliated with
+  Anthropic. Claude Code's log format isn't a public API, so a Claude Code update can
+  change it; the parser keeps what it recognises and skips the rest.
+
+## Quick start
+
+You need [Node.js](https://nodejs.org) 20.9 or newer. Nothing else: SQLite runs
+inside the app, so there's no database to install or start.
 
 ```bash
+git clone https://github.com/Manojooo7/local-claude-seassion-indexer.git claude-history
+cd claude-history
 npm install
-npm run dev          # http://127.0.0.1:3210
-# or
-npm run build && npm start
+npm run build
+npm start            # open http://127.0.0.1:3210
 ```
 
+On first start it finds `~/.claude/projects` by itself and indexes it. To add other
+folders, open **Settings**. The [user guide](docs/guide.md) covers everything else:
+folders, search tips, backups, moving to a new computer and troubleshooting.
 On first start it adds `~/.claude/projects` automatically if that folder exists.
 Add more folders on the **Settings** page.
 
@@ -56,79 +114,36 @@ A session that appears in several folders is stored once.
 
 ## Indexing
 
-- Runs when the server starts, then every 60 seconds by default (configurable in
-  Settings), and whenever you click **Rescan now**.
-- It is incremental: unchanged files are skipped, and a file that grew is read
-  from where the last scan stopped.
-- Subagent logs (`<session>/subagents/*.jsonl`) are indexed into their session and
-  shown behind **System & subagents**.
-- Lines it can't parse are counted and skipped. The log format is not an official
-  API, so the parser keeps what it recognises and ignores the rest.
-- From the command line: `npm run ingest`.
-
-## Search
-
-Words match in any order. End a word with `*` for prefix matching (`migrat*`).
-By default only your prompts and Claude's replies are searched; tick
-**include tool output** to search commands and their results too.
-
-## Privacy
-
-With **Hide things that look like secrets** on (the default), API keys, tokens,
-passwords, private keys and `user:password@` URLs are masked when shown. This is
-pattern-based, so treat it as a safety net rather than a guarantee. The index
-itself stores the logs unchanged, so keep `index.db` as private as `~/.claude`.
-
-## UI
-
-Built with [shadcn/ui](https://ui.shadcn.com) components (in `components/ui/`, owned
-by this repo) and [Lucide](https://lucide.dev) icons. Add another component with
-`npx shadcn@latest add <name>`; `components.json` holds the settings. Light, dark
-or system theme is picked from the menu next to the app name.
-
-## Tests
+Want to look around without your own history first? Point it at the sample logs:
 
 ```bash
-npm test             # unit and component tests (Vitest)
-npm run test:watch   # the same, re-running on change
-npm run test:e2e     # end-to-end tests in a real browser (Playwright)
-npm run typecheck
+CLAUDE_HISTORY_HOME=/tmp/claude-history-demo npm start
+# then in Settings add <this folder>/fixtures/projects
 ```
 
-- `tests/unit/` holds the parser, redaction, paging and formatting tests, an
-  end-to-end ingest of `fixtures/`, and component tests that run in jsdom with
-  Testing Library (files starting with `// @vitest-environment jsdom`).
-- `e2e/` holds the Playwright tests. They build the app and start it on port 3311
-  with its own data in your temp folder (`claude-history-e2e`), indexed from
-  `fixtures/` plus a generated 400-turn session, so your real history is never
-  touched. First time only: `npx playwright install chromium`.
+## Documentation
 
-They also run on every push and pull request (`.github/workflows/ci.yml`).
-If Claude Code changes its log format, add a sample line to `fixtures/` and a test
-in `tests/unit/` before changing the parser.
+| | |
+|---|---|
+| [User guide](docs/guide.md) | Install, add folders, search, settings, backups, troubleshooting |
+| [Privacy](docs/privacy.md) | What it reads, what it writes, what it never sends, and how to check |
+| [Architecture](docs/architecture.md) | How it works inside: indexing, the database, rendering, security |
+| [Contributing](CONTRIBUTING.md) | Set up, run the tests, send a change |
+| [Security](SECURITY.md) | How to report a vulnerability |
 
-## Layout
+## Built with
 
-```
-app/                 pages: recent, project, session, search, settings; server actions
-components/          app components; components/ui/ holds the shadcn/ui primitives
-lib/config.ts        config.json, folder detection
-lib/db.ts            SQLite schema (projects, sessions, messages + FTS5)
-lib/parser.ts        one .jsonl line → rows
-lib/ingest.ts        scanning and incremental indexing
-lib/queries.ts       read queries and search
-lib/redact.ts        secret masking for display
-lib/turns.ts         grouping blocks into turns, and paging
-tests/unit/          Vitest unit and component tests
-e2e/                 Playwright end-to-end tests
-proxy.ts             localhost-only guard
-instrumentation.ts   startup scan and auto-rescan
-fixtures/            sample logs to try it without real data
-```
+[Next.js](https://nextjs.org) (App Router, server components),
+[SQLite](https://sqlite.org) with FTS5 through
+[better-sqlite3](https://github.com/WiseLibs/better-sqlite3),
+[shadcn/ui](https://ui.shadcn.com), [Tailwind CSS](https://tailwindcss.com) and
+[Lucide](https://lucide.dev) icons. Tested with [Vitest](https://vitest.dev) and
+[Playwright](https://playwright.dev).
 
-Try it with the sample data:
+## License
 
-```bash
-CLAUDE_HISTORY_HOME=/tmp/ch-demo npm run dev
-# then add <this folder>/fixtures/projects and <this folder>/fixtures/backup in Settings
-```
+[MIT](LICENSE). You can use, copy, change and share it, including in commercial
+work, as long as you keep the copyright notice. It comes with no warranty.
+
+Claude and Claude Code are trademarks of Anthropic, PBC. This project isn't
+affiliated with or endorsed by Anthropic.
