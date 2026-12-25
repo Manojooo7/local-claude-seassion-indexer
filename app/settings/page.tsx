@@ -108,7 +108,9 @@ export default async function SettingsPage() {
         <CardHeader>
           <CardTitle>Preferences</CardTitle>
         </CardHeader>
-        <form action={savePreferences}>
+        {/* React resets a form after its action runs, back to the defaults it was first rendered
+            with. Keying on the saved values remounts it with the new ones instead. */}
+        <form action={savePreferences} key={`${cfg.redactSecrets}:${cfg.autoScanSeconds}`}>
           <CardContent className="space-y-5">
             <div className="flex items-start justify-between gap-6">
               <div className="space-y-1">
