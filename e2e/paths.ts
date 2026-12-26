@@ -13,3 +13,4 @@ export const BIG = "33333333-cccc-4ccc-8ccc-000000000003";
 export const EXTRA = "44444444-dddd-4ddd-8ddd-000000000004";
 export const DOOMED = "55555555-eeee-4eee-8eee-000000000005";
 export const GONE = "66666666-ffff-4fff-8fff-000000000006"; // indexed, then its log deleted
+export const EDITS = "77777777-abab-4bab-8bab-000000000007"; // edits files, for the search filters

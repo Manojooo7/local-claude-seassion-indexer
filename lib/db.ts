@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS messages (
   ts           INTEGER
 );
 CREATE INDEX IF NOT EXISTS messages_session ON messages(session_id, ts, rowid);
+-- Tool calls by tool, for the search filters (tool used, file changed).
+CREATE INDEX IF NOT EXISTS messages_tool ON messages(tool_name, session_id) WHERE tool_name IS NOT NULL;
 
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
   text, content='messages', content_rowid='rowid', tokenize='unicode61'

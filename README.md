@@ -22,7 +22,7 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
   subagent work are hidden until you turn them on. Long sessions are split into pages.
 - **Search** everything with SQLite full-text search. Results highlight the words
   you searched for and link to the exact message. Tool commands and output can be
-  searched too.
+  searched too. Filter by tool used, file changed, time, star or tag.
 - **Keep** your history. The index holds on to every message it has read, so a session
   is still there after Claude Code deletes its log.
 - **Combine** several folders: `~/.claude/projects`, a single project, or a backup

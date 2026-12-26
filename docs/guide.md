@@ -153,6 +153,17 @@ Type in the search box on any page, or on a project page to search that project.
   **Tool output** to also search tool calls, their output and thinking. That finds
   commands, file contents and error messages.
 - **Project**: limit the search to one project.
+- **Filters**: open **Filters** under the search box to keep only sessions that
+  - used a tool (**Tool used**, such as Bash, Edit or an MCP tool),
+  - changed a file whose path contains some text (**File changed**, such as
+    `src/app.ts` or just `.css`; this looks at Edit, MultiEdit, Write and
+    NotebookEdit calls, not files that were only read),
+  - were recent (**When**: last 24 hours, 7, 30 or 90 days, or a year; with search
+    words it keeps matches from that time, without them sessions active then),
+  - are starred, or have a tag.
+
+  Filters work without search words too: leave the box empty to list every session
+  that matches them, for example every session that changed `checkout.css`.
 
 Results are ranked by relevance, up to 100. Click one to open the session at that
 exact message, highlighted. If the match is inside a collapsed tool call, or in a

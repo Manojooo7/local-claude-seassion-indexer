@@ -44,25 +44,16 @@ function withMarks(rows: SessionRow[]): ListedSession[] {
 
 /**
  * Sessions, most recent first. `starred` keeps only starred ones and `tag` only those with
- * that tag; both can be combined with a project.
+ * that tag; both can be combined with a project. `where`/`args` add raw conditions on `s`.
  */
 export function recentSessions(
   limit = 50,
   projectId?: string,
-  filter: { starred?: boolean; tag?: string } = {}
+  filter: { starred?: boolean; tag?: string; where?: string[]; args?: (string | number)[] } = {}
 ): ListedSession[] {
-  const where: string[] = [];
-  const args: (string | number)[] = [];
-  if (projectId) {
-    where.push("s.project_id = ?");
-    args.push(projectId);
-  }
-  if (filter.starred) where.push("EXISTS (SELECT 1 FROM session_marks mk WHERE mk.session_id = s.id AND mk.starred = 1)");
-  if (filter.tag) {
-    where.push("EXISTS (SELECT 1 FROM session_tags t WHERE t.session_id = s.id AND t.tag = ?)");
-    args.push(filter.tag);
-  }
-  args.push(limit);
+  const { where, args } = filterSql({ projectId, starred: filter.starred, tag: filter.tag });
+  where.push(...(filter.where ?? []));
+  args.push(...(filter.args ?? []), limit);
   const rows = db()
     .prepare(
       `SELECT ${SESSION_COLS} FROM sessions s JOIN projects p ON p.id = s.project_id
@@ -111,11 +102,88 @@ export type SearchHit = SessionRow & { uuid: string; block: number; kind: string
 import { MARK_START, MARK_END } from "./markers";
 export { MARK_START, MARK_END };
 
+/** Tools that change files; their input names the file in file_path (notebook_path for notebooks). */
+export const FILE_TOOLS = ["Edit", "MultiEdit", "Write", "NotebookEdit"] as const;
+
+/** What a search, or a list of sessions, can be narrowed to. Every filter is optional. */
+export type SessionFilter = {
+  projectId?: string;
+  /** Sessions that called this tool at least once, subagents included. */
+  tool?: string;
+  /** Sessions that changed a file whose path contains this text (case-insensitive). */
+  file?: string;
+  starred?: boolean;
+  tag?: string;
+  /** Epoch ms: in a search, matches from this time on; in a list, sessions active since then. */
+  since?: number;
+};
+
+export function hasFilter(f: SessionFilter): boolean {
+  return Boolean(f.projectId || f.tool || f.file?.trim() || f.starred || f.tag || f.since);
+}
+
+const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+
+/** SQL conditions on the session alias `s` (time is left to the caller). */
+function filterSql(f: SessionFilter): { where: string[]; args: (string | number)[] } {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (f.projectId) {
+    where.push("s.project_id = ?");
+    args.push(f.projectId);
+  }
+  if (f.tool) {
+    where.push("EXISTS (SELECT 1 FROM messages tm WHERE tm.tool_name = ? AND tm.session_id = s.id)");
+    args.push(f.tool);
+  }
+  const file = f.file?.trim();
+  if (file) {
+    // A tool input cut at the block size limit is no longer valid JSON: match its raw text then.
+    where.push(
+      `EXISTS (SELECT 1 FROM messages fm
+         WHERE fm.tool_name IN (${FILE_TOOLS.map(() => "?").join(",")}) AND fm.session_id = s.id
+           AND (CASE WHEN json_valid(fm.text)
+                  THEN coalesce(json_extract(fm.text, '$.file_path'), json_extract(fm.text, '$.notebook_path'), '')
+                  ELSE fm.text END) LIKE ? ESCAPE '\\')`
+    );
+    args.push(...FILE_TOOLS, likeContains(file));
+  }
+  if (f.starred) where.push("EXISTS (SELECT 1 FROM session_marks mk WHERE mk.session_id = s.id AND mk.starred = 1)");
+  if (f.tag) {
+    where.push("EXISTS (SELECT 1 FROM session_tags t WHERE t.session_id = s.id AND t.tag = ?)");
+    args.push(f.tag);
+  }
+  return { where, args };
+}
+
+/** Sessions matching the filters with no search words, most recent first. */
+export function filteredSessions(f: SessionFilter, limit = 200): ListedSession[] {
+  const { where, args } = filterSql(f);
+  if (f.since) {
+    where.push("s.ended_at >= ?");
+    args.push(f.since);
+  }
+  return recentSessions(limit, undefined, { where, args });
+}
+
+/** Every tool name that appears in a tool call, most used first. */
+export function toolNames(): { name: string; calls: number }[] {
+  return db()
+    .prepare(
+      `SELECT tool_name AS name, COUNT(*) AS calls FROM messages WHERE tool_name IS NOT NULL
+       GROUP BY tool_name ORDER BY calls DESC, name`
+    )
+    .all() as { name: string; calls: number }[];
+}
+
 /**
  * Full-text search. Each word is quoted, so FTS syntax in user input is treated as plain text;
  * a trailing * on a word keeps prefix matching.
  */
-export function search(q: string, opts: { projectId?: string; includeTools?: boolean; limit?: number } = {}): SearchHit[] {
+export function search(
+  q: string,
+  opts: SessionFilter & { includeTools?: boolean; limit?: number } = {}
+): SearchHit[] {
   const terms = q
     .split(/\s+/)
     .filter(Boolean)
@@ -130,13 +198,12 @@ export function search(q: string, opts: { projectId?: string; includeTools?: boo
   const kinds = opts.includeTools
     ? `('prompt','text','thinking','tool_use','tool_result')`
     : `('prompt','text')`;
-  const args: (string | number)[] = [terms.join(" ")];
-  let extra = "";
-  if (opts.projectId) {
-    extra = "AND s.project_id = ?";
-    args.push(opts.projectId);
+  const { where, args: filterArgs } = filterSql(opts);
+  if (opts.since) {
+    where.push("m.ts >= ?");
+    filterArgs.push(opts.since);
   }
-  args.push(opts.limit ?? 100);
+  const args: (string | number)[] = [terms.join(" "), ...filterArgs, opts.limit ?? 100];
 
   return db()
     .prepare(
@@ -146,7 +213,7 @@ export function search(q: string, opts: { projectId?: string; includeTools?: boo
        JOIN messages m ON m.rowid = messages_fts.rowid
        JOIN sessions s ON s.id = m.session_id
        JOIN projects p ON p.id = s.project_id
-       WHERE messages_fts MATCH ? AND m.kind IN ${kinds} ${extra}
+       WHERE messages_fts MATCH ? AND m.kind IN ${kinds} ${where.map((w) => "AND " + w).join(" ")}
        ORDER BY bm25(messages_fts) LIMIT ?`
     )
     .all(...args) as SearchHit[];

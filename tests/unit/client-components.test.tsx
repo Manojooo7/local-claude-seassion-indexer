@@ -15,6 +15,7 @@ vi.mock("next/link", () => ({
 import { SidebarNav } from "../../components/sidebar-nav";
 import { CopyButton } from "../../components/copy-button";
 import { SearchForm } from "../../components/search-form";
+import { parseSearch, extraFilterCount } from "../../lib/search-params";
 
 describe("SidebarNav", () => {
   test("lists projects with counts and marks the current one", () => {
@@ -51,19 +52,57 @@ test("CopyButton copies and confirms", async () => {
 
 describe("SearchForm", () => {
   const projects = [{ id: "abc", name: "shop-api" }];
+  const tools = [
+    { name: "Bash", calls: 4 },
+    { name: "Edit", calls: 2 },
+  ];
   const fields = () => Object.fromEntries(new FormData(screen.getByRole("search") as HTMLFormElement));
+  const form = (p: Parameters<typeof parseSearch>[0], tags: string[] = []) => {
+    const current = parseSearch(p);
+    return (
+      <SearchForm current={current} activeFilters={extraFilterCount(current)} projects={projects} tools={tools} tags={tags} />
+    );
+  };
+  const NONE = { tool: "any", file: "", since: "any" };
 
   test("submits q, project and the tool-output switch as plain form fields", async () => {
     const user = userEvent.setup();
-    render(<SearchForm q="webhook" project="" includeTools={false} projects={projects} />);
-    expect(fields()).toEqual({ q: "webhook", project: "all" });
+    render(form({ q: "webhook" }));
+    expect(fields()).toEqual({ q: "webhook", project: "all", ...NONE });
     await user.click(screen.getByRole("switch", { name: "Tool output" }));
     expect(fields()).toMatchObject({ q: "webhook", tools: "1" });
   });
 
   test("keeps the current filters", () => {
-    render(<SearchForm q="x" project="abc" includeTools projects={projects} />);
-    expect(fields()).toEqual({ q: "x", project: "abc", tools: "1" });
+    render(form({ q: "x", project: "abc", tools: "1" }));
+    expect(fields()).toEqual({ q: "x", project: "abc", tools: "1", ...NONE });
     expect(screen.getByRole("switch", { name: "Tool output" })).toBeChecked();
+  });
+
+  test("filters start closed, and open with a count and a clear link when one is on", () => {
+    const { unmount } = render(form({ q: "x" }));
+    expect(screen.getByTestId("search-filters")).not.toHaveAttribute("open");
+    expect(screen.queryByRole("link", { name: "Clear filters" })).toBeNull();
+    unmount();
+
+    render(form({ q: "x", tools: "1", tool: "Edit", file: "src/app.ts", since: "7d", starred: "1", tag: "bug" }, ["bug"]));
+    expect(screen.getByTestId("search-filters")).toHaveAttribute("open");
+    expect(fields()).toEqual({
+      q: "x",
+      project: "all",
+      tools: "1",
+      tool: "Edit",
+      file: "src/app.ts",
+      since: "7d",
+      starred: "1",
+      tag: "bug",
+    });
+    // Clearing keeps the words and the first-row choices.
+    expect(screen.getByRole("link", { name: "Clear filters" })).toHaveAttribute("href", "/search?q=x&tools=1");
+  });
+
+  test("the tag filter only shows once there are tags", () => {
+    render(form({ q: "x" }));
+    expect(screen.queryByRole("combobox", { name: "Tag" })).toBeNull();
   });
 });
