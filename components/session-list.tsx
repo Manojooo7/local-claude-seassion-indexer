@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Clock, FolderClosed, GitBranch, MessageSquare, NotebookPen, Star, Timer } from "lucide-react";
 import type { ListedSession } from "@/lib/queries";
 import { duration, plural, when } from "@/lib/format";
+import { AgentBadge } from "@/components/agent-badge";
 
 export function SessionList<S extends ListedSession>({
   sessions,
@@ -27,6 +28,7 @@ export function SessionList<S extends ListedSession>({
                 <div className="flex items-center gap-1.5">
                   {s.starred && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Starred" />}
                   <span className="truncate text-sm font-medium">{s.title || "Untitled session"}</span>
+                  <AgentBadge agent={s.agent} />
                   {s.hasNote && <NotebookPen className="size-3.5 shrink-0 text-muted-foreground" aria-label="Has a note" />}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

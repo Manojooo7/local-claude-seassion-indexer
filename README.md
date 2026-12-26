@@ -1,9 +1,10 @@
 # Sessiondex
 
-A local, private browser and search for your Claude Code session history.
+A local, private browser and search for your Claude Code and Codex session history.
 
 Claude Code saves every session as a `.jsonl` log under `~/.claude/projects`, and
-deletes logs older than 30 days by default. Sessiondex reads those logs, keeps
+deletes logs older than 30 days by default. The Codex CLI saves its sessions under
+`~/.codex/sessions`. Sessiondex reads those logs, keeps
 its own searchable copy in one SQLite file on your machine, and lets you browse
 them by project, read a session as a conversation, and search everything you and
 Claude ever wrote.
@@ -25,8 +26,10 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
   searched too. Filter by tool used, file changed, time, star or tag.
 - **Keep** your history. The index holds on to every message it has read, so a session
   is still there after Claude Code deletes its log.
-- **Combine** several folders: `~/.claude/projects`, a single project, or a backup
-  copied from another computer. A session that appears twice is stored once.
+- **Combine** several folders: `~/.claude/projects`, a single project,
+  `~/.codex/sessions`, or a backup copied from another computer. A session that
+  appears twice is stored once. Codex sessions carry a small *Codex* badge, and
+  search can keep one tool's sessions.
 - **Mask secrets** on screen. API keys, tokens and passwords that look like secrets
   are shown as `•••`.
 - **Continue** a session: resume it in a new terminal with one click, continue it as a
@@ -80,12 +83,10 @@ npm run build
 npm start            # open http://127.0.0.1:3210
 ```
 
-On first start it finds `~/.claude/projects` by itself and indexes it. To add other
-folders, open **Settings**. The [user guide](docs/guide.md) covers everything else:
+On first start it finds `~/.claude/projects` and `~/.codex/sessions` (or
+`$CODEX_HOME/sessions`) by itself and indexes them. If you start using Codex later,
+its folder is added the first time it exists. To add other folders, open **Settings**. The [user guide](docs/guide.md) covers everything else:
 folders, search tips, backups, moving to a new computer and troubleshooting.
-On first start it adds `~/.claude/projects` automatically if that folder exists.
-Add more folders on the **Settings** page.
-
 You don't need to install or run a database. SQLite is a library inside the
 `better-sqlite3` package, and the whole index is one file.
 
@@ -121,7 +122,14 @@ changed. To clear things out:
 
 - A **projects folder** such as `~/.claude/projects`: each subfolder is a project.
 - A **single project folder**, one of those subfolders on its own.
-- A **backup** copied from another computer, in either layout.
+- **Codex's sessions folder**, `~/.codex/sessions` (or `~/.codex`, or one day's
+  folder inside it). Its logs are named `rollout-<time>-<session id>.jsonl`.
+- A **backup** copied from another computer, in any of these layouts.
+
+The app tells from the file names which tool wrote a folder's logs. Codex
+sessions resume with `codex resume <id>` and continue as a copy with
+`codex fork <id>`; Codex finds them by ID, so that works only for logs still in
+its own sessions folder. A handoff note works for any session.
 
 A session that appears in several folders is stored once.
 

@@ -1,10 +1,11 @@
 import "server-only";
 // The files view: which files sessions read or changed, and which sessions touched a file.
 // Built from the tool calls already in the index (Read, Edit, MultiEdit, Write and the
-// notebook tools), so it needs no extra table and follows deletes and rescans.
+// notebook tools, and Codex's apply_patch), so it needs no extra table and follows deletes
+// and rescans.
 import { db } from "./db";
 import { recentSessions, type ListedSession } from "./queries";
-import { CHANGE_TOOLS, TOUCH_TOOLS } from "./file-path";
+import { CHANGE_TOOLS, PATCH_TOOL, TOUCH_TOOLS } from "./file-path";
 
 export type FileRow = {
   path: string;
@@ -18,7 +19,7 @@ export type FileSession = ListedSession & { reads: number; edits: number; last_t
 export type SessionFile = { path: string; reads: number; edits: number };
 
 const list = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(",");
-const CHANGE = list(CHANGE_TOOLS);
+const CHANGE = list([...CHANGE_TOOLS, PATCH_TOOL]);
 
 /**
  * Every call to a file tool with the path it names. Pretty-printed JSON is read with
@@ -32,6 +33,13 @@ const TOUCHES = `touches AS (
       ELSE tool_file_path(substr(m.text, 1, 4096)) END AS path
   FROM messages m JOIN sessions s ON s.id = m.session_id
   WHERE m.tool_name IN (${list(TOUCH_TOOLS)}) AND m.kind = 'tool_use' %WHERE%
+  UNION ALL
+  -- Codex changes files with one patch per call, which can touch several files. Its paths
+  -- are usually relative to the session's folder.
+  SELECT m.session_id, m.tool_name, m.ts, resolve_in(p.cwd, pf.value) AS path
+  FROM messages m JOIN sessions s ON s.id = m.session_id JOIN projects p ON p.id = s.project_id,
+    json_each(patch_files(m.text)) pf
+  WHERE m.tool_name = '${PATCH_TOOL}' AND m.kind = 'tool_use' %WHERE%
 )`;
 
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
@@ -48,14 +56,14 @@ export function touchedFiles(
   const args: (string | number)[] = [];
   if (opts.projectId) {
     where.push("AND s.project_id = ?");
-    args.push(opts.projectId);
+    args.push(opts.projectId, opts.projectId); // once for each half of TOUCHES
   }
   const text = opts.text?.trim();
   const having = text ? "WHERE path LIKE ? ESCAPE '\\'" : "WHERE path IS NOT NULL AND path != ''";
   if (text) args.push(likeContains(text));
   const files = db()
     .prepare(
-      `WITH ${TOUCHES.replace("%WHERE%", where.join(" "))}
+      `WITH ${TOUCHES.replaceAll("%WHERE%", where.join(" "))}
        SELECT path, COUNT(DISTINCT session_id) AS sessions,
          COUNT(DISTINCT CASE WHEN tool_name IN (${CHANGE}) THEN session_id END) AS changed,
          MAX(ts) AS last_at
@@ -70,7 +78,7 @@ export function touchedFiles(
 export function fileSessions(path: string): FileSession[] {
   const counts = db()
     .prepare(
-      `WITH ${TOUCHES.replace("%WHERE%", "")}
+      `WITH ${TOUCHES.replaceAll("%WHERE%", "")}
        SELECT session_id AS id,
          SUM(tool_name NOT IN (${CHANGE})) AS reads, SUM(tool_name IN (${CHANGE})) AS edits, MAX(ts) AS last_touch
        FROM touches WHERE path = ? GROUP BY session_id`
@@ -91,10 +99,10 @@ export function fileSessions(path: string): FileSession[] {
 export function sessionFiles(sessionId: string): SessionFile[] {
   return db()
     .prepare(
-      `WITH ${TOUCHES.replace("%WHERE%", "AND m.session_id = ?")}
+      `WITH ${TOUCHES.replaceAll("%WHERE%", "AND m.session_id = ?")}
        SELECT path, SUM(tool_name NOT IN (${CHANGE})) AS reads, SUM(tool_name IN (${CHANGE})) AS edits
        FROM touches WHERE path IS NOT NULL AND path != '' GROUP BY path
        ORDER BY edits > 0 DESC, path`
     )
-    .all(sessionId) as SessionFile[];
+    .all(sessionId, sessionId) as SessionFile[];
 }

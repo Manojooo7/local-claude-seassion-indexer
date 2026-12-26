@@ -36,15 +36,26 @@ only what changed, so they take milliseconds.
 
 ## Folders
 
-Open **Settings** to see your folders and add more. You can add three kinds:
+Open **Settings** to see your folders and add more. You can add four kinds:
 
 | Kind | What it looks like | Example |
 |---|---|---|
 | Projects folder | Subfolders, each holding `.jsonl` files | `~/.claude/projects` |
 | Single project | `.jsonl` files directly inside | `~/.claude/projects/-Users-me-code-api` |
-| Backup | Either of the above, copied from somewhere else | `/Volumes/USB/claude-backup` |
+| Codex sessions | `rollout-<time>-<id>.jsonl` files, in this folder or up to four levels down | `~/.codex/sessions` |
+| Backup | Any of the above, copied from somewhere else | `/Volumes/USB/claude-backup` |
 
-The app works out which kind a folder is. If a folder has no session files, or
+The app works out which kind a folder is, and which tool wrote it: Claude Code or
+the Codex CLI. Both folders are added on first start when they exist, and Codex's
+(`$CODEX_HOME/sessions` if you set `CODEX_HOME`) is also added later, the first
+time it shows up. Once you remove it, it isn't added again.
+
+Codex sessions look like Claude Code ones, with a *Codex* badge. What Codex adds to
+your turn on its own (its environment details and `AGENTS.md` instructions) is
+shown under **System & subagents**, its reasoning summaries under **Thinking**, and
+its `apply_patch` edits count as file changes in the files view and the file
+filter. Search's **Written with** filter keeps one tool's sessions; it shows once
+you have sessions from both. If a folder has no session files, or
 doesn't exist, it says so and doesn't add it. `~` means your home folder.
 
 - **Label**: a name for the folder, so you can tell them apart in Settings.
@@ -101,6 +112,11 @@ in Claude Code's own folder (`~/.claude/projects`, or `$CLAUDE_CONFIG_DIR/projec
 the command uses the session ID. If it only exists in another folder you added,
 such as a backup, the command passes the log's full path, which `--resume` also
 accepts. If Claude Code has deleted the log, only the handoff note is offered.
+
+For a Codex session the commands are `codex resume <session id>` and
+`codex fork <session id>`. Codex looks sessions up by ID in its own folder
+(`~/.codex/sessions`), so resuming works only while the log is there; a session
+known only from a backup offers the handoff note.
 
 Which terminal opens:
 

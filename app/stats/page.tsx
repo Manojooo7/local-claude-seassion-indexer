@@ -57,7 +57,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 
   const header = (
     <>
-      <PageHeader title="Stats" description="How you use Claude Code: sessions over time, the tools Claude used most, and tokens." />
+      <PageHeader title="Stats" description="How you use Claude Code and Codex: sessions over time, the tools used most, and tokens." />
       <StatsForm range={range.value} projectId={projectId} projects={projects} />
     </>
   );
@@ -147,7 +147,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             <h2>Tokens per {per}</h2>
           </CardTitle>
           <CardDescription>
-            Input, output and prompt cache tokens, as Claude Code logged them, subagents included.
+            Input, output and prompt cache tokens, as Claude Code and Codex logged them, subagents included.
             {noUsage > 0 && ` ${plural(noUsage, "session")} in this range logged no token usage.`}
           </CardDescription>
         </CardHeader>

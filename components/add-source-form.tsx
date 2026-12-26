@@ -14,7 +14,7 @@ export function AddSourceForm() {
         <Input
           name="path"
           required
-          placeholder="~/.claude/projects"
+          placeholder="~/.claude/projects or ~/.codex/sessions"
           className="font-mono text-sm"
           aria-label="Folder path"
           aria-invalid={state.error ? true : undefined}

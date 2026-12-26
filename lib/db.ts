@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { dataHome } from "./config";
-import { toolFilePath } from "./file-path";
+import { patchFiles, resolveIn, toolFilePath } from "./file-path";
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -16,8 +16,9 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
-  id            TEXT PRIMARY KEY,      -- Claude Code sessionId
+  id            TEXT PRIMARY KEY,      -- the tool's own session ID
   project_id    TEXT NOT NULL REFERENCES projects(id),
+  agent         TEXT NOT NULL DEFAULT 'claude', -- the tool that wrote the log: claude | codex
   title         TEXT,
   ai_title      TEXT,
   summary       TEXT,
@@ -124,13 +125,29 @@ export function db(): Database.Database {
     fs.mkdirSync(dataHome(), { recursive: true });
     const conn = new Database(path.join(dataHome(), "index.db"));
     conn.exec(SCHEMA);
+    migrate(conn);
     // The file a tool input names, for inputs cut at the block limit that json_extract can't read.
     conn.function("tool_file_path", { deterministic: true }, (t: unknown) =>
       typeof t === "string" ? (toolFilePath(t) ?? null) : null
     );
+    // The files a Codex patch names, as a JSON array for json_each.
+    conn.function("patch_files", { deterministic: true }, (t: unknown) =>
+      JSON.stringify(typeof t === "string" ? patchFiles(t) : [])
+    );
+    conn.function("resolve_in", { deterministic: true }, (cwd: unknown, p: unknown) =>
+      typeof p === "string" ? resolveIn(typeof cwd === "string" ? cwd : "", p) : null
+    );
     g.__sessiondexDb = conn;
   }
   return g.__sessiondexDb;
+}
+
+/** Columns added after a table was first created. CREATE TABLE IF NOT EXISTS leaves old tables as they were. */
+function migrate(conn: Database.Database) {
+  const has = (table: string, col: string) =>
+    (conn.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === col);
+  // Every session indexed before Codex support came from Claude Code.
+  if (!has("sessions", "agent")) conn.exec("ALTER TABLE sessions ADD COLUMN agent TEXT NOT NULL DEFAULT 'claude'");
 }
 
 export function getMeta(key: string): string | undefined {

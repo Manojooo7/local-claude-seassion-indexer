@@ -2,6 +2,7 @@ import { redact } from "./redact";
 import { toolLabel } from "./parser";
 import { projectFolder } from "./resume";
 import { buildTurns, type OutlineRow, type TurnOptions } from "./turns";
+import { AGENTS, agentOf } from "./agents";
 
 /**
  * Exports a whole session as one Markdown file: the conversation as the session page shows
@@ -20,6 +21,8 @@ export type ExportSession = {
   /** The user's tags and note on the session, if any. */
   tags?: string[];
   note?: string;
+  /** The tool that wrote the session; Claude Code if left out. */
+  agent?: string;
 };
 export type ExportRow = OutlineRow & { text: string };
 export type ExportOptions = TurnOptions & { tools: boolean };
@@ -55,12 +58,12 @@ function jsonOrText(text: string): { body: string; lang: string } {
 }
 
 /** Who speaks a turn, as the section heading names them. */
-function speaker(role: string, sidechain: boolean, kinds: string[]): string {
+function speaker(role: string, sidechain: boolean, kinds: string[], assistant: string): string {
   if (role === "user") {
     if (kinds.every((k) => k === "meta")) return "System";
     return sidechain ? "Task for a subagent" : "You";
   }
-  return sidechain ? "Subagent" : "Claude";
+  return sidechain ? "Subagent" : assistant;
 }
 
 /** A safe download name such as "add-checkout-11111111.md". */
@@ -78,10 +81,12 @@ export function exportFileName(session: { id: string; title: string | null }): s
 
 export function buildExport(session: ExportSession, rows: ExportRow[], opts: ExportOptions): string {
   const { turns, resultFor } = buildTurns(rows, opts);
+  const agent = AGENTS[agentOf(session.agent)];
 
   const out: string[] = [`# ${session.title?.trim() || "Untitled session"}`, ""];
   out.push(`- Project folder: \`${projectFolder(session.project_cwd)}\``);
   if (session.git_branch && session.git_branch !== "HEAD") out.push(`- Git branch: \`${session.git_branch}\``);
+  if (agent !== AGENTS.claude) out.push(`- Written with: ${agent.label}`);
   out.push(
     `- Started: ${utc(session.started_at)}`,
     `- Ended: ${utc(session.ended_at)}`,
@@ -100,7 +105,7 @@ export function buildExport(session: ExportSession, rows: ExportRow[], opts: Exp
   for (const t of turns) {
     const blocks = t.blocks.filter((b) => opts.tools || b.kind !== "tool_use");
     if (!blocks.length) continue;
-    const who = speaker(t.role, t.sidechain, blocks.map((b) => b.kind));
+    const who = speaker(t.role, t.sidechain, blocks.map((b) => b.kind), agent.assistant);
     // One heading per change of speaker: Claude often answers in many small messages.
     if (who !== last) {
       out.push(`## ${who} · ${utc(t.ts)}`, "");

@@ -24,10 +24,13 @@ export function ContinueMenu({
   commands,
   open,
   handoffHref,
+  cannotResume = "The original log is gone, so Claude Code can't resume this session.",
 }: {
   commands: { resume: string; fork: string } | null;
   open: (fork: boolean) => Promise<FormState>;
   handoffHref: string;
+  /** Shown instead of the resume items when `commands` is null. */
+  cannotResume?: string;
 }) {
   const [pending, start] = useTransition();
   const [state, setState] = useState<FormState>({});
@@ -79,7 +82,7 @@ export function ContinueMenu({
             </>
           ) : (
             <DropdownMenuLabel className="font-normal">
-              The original log is gone, so Claude Code can&apos;t resume this session. A handoff note still works.
+              {cannotResume} A handoff note still works.
             </DropdownMenuLabel>
           )}
           <DropdownMenuSeparator />
