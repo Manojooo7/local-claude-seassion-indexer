@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { cmdScript, planLaunch, posixScript } from "../../lib/terminal";
+import { cmdScript, planLaunch, posixScript } from "../../services/terminal";
 
 const ID = "11111111-aaaa-4aaa-8aaa-000000000001";
 const at = (name: string) => `/tmp/r/${name}`;

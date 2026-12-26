@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseLine } from "../../lib/parser";
 import { bucketFor, bucketKey, compactNumber, periods, rangeStart, parseRange } from "../../lib/stats-range";
-import { niceCeil } from "../../components/stats-charts";
+import { niceCeil } from "../../components/stats/stats-charts";
 
 vi.mock("server-only", () => ({}));
 
@@ -38,10 +38,10 @@ function put(file: string, lines: L[]) {
   fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 }
 
-let db: typeof import("../../lib/db").db;
-let ingestAll: typeof import("../../lib/ingest").ingestAll;
-let usageStats: typeof import("../../lib/stats").usageStats;
-let deleteSession: typeof import("../../lib/forget").deleteSession;
+let db: typeof import("../../services/db").db;
+let ingestAll: typeof import("../../services/ingest").ingestAll;
+let usageStats: typeof import("../../services/stats").usageStats;
+let deleteSession: typeof import("../../services/forget").deleteSession;
 
 beforeAll(async () => {
   const a = "/work/alpha";
@@ -74,10 +74,10 @@ beforeAll(async () => {
     path.join(home, "config.json"),
     JSON.stringify({ sources: [{ id: "s", label: "Logs", path: logs, enabled: true }], redactSecrets: true, autoScanSeconds: 0 })
   );
-  ({ db } = await import("../../lib/db"));
-  ({ ingestAll } = await import("../../lib/ingest"));
-  ({ usageStats } = await import("../../lib/stats"));
-  ({ deleteSession } = await import("../../lib/forget"));
+  ({ db } = await import("../../services/db"));
+  ({ ingestAll } = await import("../../services/ingest"));
+  ({ usageStats } = await import("../../services/stats"));
+  ({ deleteSession } = await import("../../services/forget"));
   await ingestAll();
 });
 afterAll(() => {

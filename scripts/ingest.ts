@@ -1,6 +1,6 @@
 // CLI: npm run ingest  — scans every enabled source folder into ~/.sessiondex/index.db
-import { ingestAll } from "../lib/ingest";
-import { readConfig, dataHome } from "../lib/config";
+import { ingestAll } from "../services/ingest";
+import { readConfig, dataHome } from "../services/config";
 
 const cfg = readConfig();
 console.log(`Data folder: ${dataHome()}`);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { migrateLegacyHome, dataHome } from "../../lib/config";
+import { migrateLegacyHome, dataHome } from "../../services/config";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sessiondex-home-"));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));

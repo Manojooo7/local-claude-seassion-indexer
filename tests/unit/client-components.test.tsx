@@ -12,9 +12,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
-import { SidebarNav } from "../../components/sidebar-nav";
-import { CopyButton } from "../../components/copy-button";
-import { SearchForm } from "../../components/search-form";
+import { SidebarNav } from "../../components/layout/sidebar-nav";
+import { CopyButton } from "../../components/common/copy-button";
+import { SearchForm } from "../../components/search/search-form";
 import { parseSearch, extraFilterCount } from "../../lib/search-params";
 
 describe("SidebarNav", () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, test } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { Block, type BlockProps } from "../../components/session-blocks";
+import { Block, type BlockProps } from "../../components/session/session-blocks";
 import type { OutlineRow } from "../../lib/turns";
 
 const row = (o: Partial<OutlineRow>): OutlineRow => ({

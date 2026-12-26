@@ -12,10 +12,10 @@ process.env.SESSIONDEX_HOME = home; // must be set before the modules below are 
 const STRIPE = "11111111-aaaa-4aaa-8aaa-000000000001";
 const BLOG = "22222222-bbbb-4bbb-8bbb-000000000002";
 
-let ingestAll: typeof import("../../lib/ingest").ingestAll;
-let db: typeof import("../../lib/db").db;
-let marks: typeof import("../../lib/marks");
-let forget: typeof import("../../lib/forget");
+let ingestAll: typeof import("../../services/ingest").ingestAll;
+let db: typeof import("../../services/db").db;
+let marks: typeof import("../../services/marks");
+let forget: typeof import("../../services/forget");
 
 beforeAll(async () => {
   fs.cpSync(path.resolve("fixtures/projects"), path.join(logs, "projects"), { recursive: true });
@@ -28,10 +28,10 @@ beforeAll(async () => {
       autoScanSeconds: 0,
     })
   );
-  ({ ingestAll } = await import("../../lib/ingest"));
-  ({ db } = await import("../../lib/db"));
-  marks = await import("../../lib/marks");
-  forget = await import("../../lib/forget");
+  ({ ingestAll } = await import("../../services/ingest"));
+  ({ db } = await import("../../services/db"));
+  marks = await import("../../services/marks");
+  forget = await import("../../services/forget");
   await ingestAll();
 });
 afterAll(() => {

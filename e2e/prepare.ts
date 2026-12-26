@@ -10,6 +10,8 @@ fs.rmSync(E2E_ROOT, { recursive: true, force: true });
 fs.mkdirSync(E2E_HOME, { recursive: true });
 fs.cpSync(path.resolve("fixtures/projects"), path.join(E2E_LOGS, "projects"), { recursive: true });
 fs.cpSync(path.resolve("fixtures/backup"), path.join(E2E_LOGS, "backup"), { recursive: true });
+// Codex's home folder; the e2e server runs with CODEX_HOME pointing here, so it resumes by ID.
+fs.cpSync(path.resolve("fixtures/codex"), path.join(E2E_LOGS, "codex"), { recursive: true });
 
 const line = (sid: string, cwd: string, role: "user" | "assistant", uuid: string, ts: string, content: unknown, msg = {}) =>
   JSON.stringify({ type: role, uuid, sessionId: sid, timestamp: ts, cwd, message: { role, content, ...msg } });
@@ -89,7 +91,9 @@ fs.writeFileSync(
         { id: "proj", label: "Projects", path: path.join(E2E_LOGS, "projects"), enabled: true },
         { id: "back", label: "Backup", path: path.join(E2E_LOGS, "backup"), enabled: true },
         { id: "big", label: "Big", path: path.join(E2E_LOGS, "big"), enabled: true },
+        { id: "codex", label: "Codex", path: path.join(E2E_LOGS, "codex", "sessions"), enabled: true },
       ],
+      defaultsAdded: ["claude", "codex"],
       redactSecrets: true,
       autoScanSeconds: 0,
     },
@@ -99,7 +103,7 @@ fs.writeFileSync(
 );
 
 void (async () => {
-  const { ingestAll } = await import("../lib/ingest");
+  const { ingestAll } = await import("../services/ingest");
   const r = await ingestAll();
   fs.rmSync(goneFile);
   console.log(`[e2e] indexed ${r.filesRead} files into ${E2E_HOME}`);

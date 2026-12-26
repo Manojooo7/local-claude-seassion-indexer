@@ -1,4 +1,5 @@
 // Reads the search page's URL into filters. Kept apart from the page so it can be tested.
+import { isAgent } from "./agents";
 
 export const SINCE_OPTIONS = [
   { value: "1d", label: "Last 24 hours", days: 1 },
@@ -11,6 +12,7 @@ export const SINCE_OPTIONS = [
 export type SearchParams = {
   q?: string;
   project?: string;
+  app?: string;
   tools?: string;
   tool?: string;
   file?: string;
@@ -23,6 +25,8 @@ export type ParsedSearch = {
   q: string;
   includeTools: boolean;
   projectId: string;
+  /** The coding tool that wrote the session (claude | codex), or "" for any. */
+  agent: string;
   tool: string;
   file: string;
   /** One of SINCE_OPTIONS' values, or "" for any time. */
@@ -42,6 +46,7 @@ export function parseSearch(p: SearchParams, now = Date.now()): ParsedSearch {
     q: (p.q ?? "").trim(),
     includeTools: p.tools === "1",
     projectId: ANY(p.project),
+    agent: isAgent(p.app) ? p.app : "",
     tool: ANY(p.tool),
     file: (p.file ?? "").trim(),
     since: since?.value ?? "",
@@ -53,5 +58,14 @@ export function parseSearch(p: SearchParams, now = Date.now()): ParsedSearch {
 
 /** How many of the extra filters (not the project or tool output switch) are on. */
 export function extraFilterCount(s: ParsedSearch): number {
-  return [s.tool, s.file, s.since, s.starred, s.tag].filter(Boolean).length;
+  return [s.agent, s.tool, s.file, s.since, s.starred, s.tag].filter(Boolean).length;
+}
+
+/** The search page with the extra filters off, keeping the words and the first-row choices. */
+export function clearFiltersHref(s: ParsedSearch): string {
+  const clear = new URLSearchParams();
+  if (s.q) clear.set("q", s.q);
+  if (s.projectId) clear.set("project", s.projectId);
+  if (s.includeTools) clear.set("tools", "1");
+  return `/search?${clear}`;
 }

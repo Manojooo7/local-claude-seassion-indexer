@@ -2,7 +2,7 @@
 import { expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ConfirmAction } from "../../components/confirm-action";
+import { ConfirmAction } from "../../components/common/confirm-action";
 
 const setup = (action: () => Promise<{ ok?: string; error?: string } | void>) =>
   render(

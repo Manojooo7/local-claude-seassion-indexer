@@ -14,3 +14,4 @@ export const EXTRA = "44444444-dddd-4ddd-8ddd-000000000004";
 export const DOOMED = "55555555-eeee-4eee-8eee-000000000005";
 export const GONE = "66666666-ffff-4fff-8fff-000000000006"; // indexed, then its log deleted
 export const EDITS = "77777777-abab-4bab-8bab-000000000007"; // edits files, for the search filters
+export const CODEX = "88888888-cdcd-4cdc-8cdc-000000000008"; // fixtures/codex: a Codex CLI session

@@ -6,8 +6,8 @@ export async function register() {
   if (g.__autoScan) return;
   g.__autoScan = true;
 
-  const { ingestAll } = await import("./lib/ingest");
-  const { readConfig } = await import("./lib/config");
+  const { ingestAll } = await import("./services/ingest");
+  const { readConfig } = await import("./services/config");
 
   const scan = async () => {
     try {

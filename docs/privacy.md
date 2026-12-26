@@ -14,6 +14,9 @@ enforced, and how to check it yourself.
 - It answers only requests from your own computer.
 - It runs one program, and only when you click **Continue** and pick a terminal:
   a terminal window running `claude --resume`.
+- If you add its MCP server to Claude Code, Claude can read your history through it.
+  That is off until you add it, and what Claude reads goes into that conversation,
+  with secrets masked.
 
 ## What it reads
 
@@ -77,6 +80,17 @@ Nothing. Specifically:
 | Other sites submitting forms to it (CSRF) | Next.js server actions reject requests from another origin; settings can't be changed from another site |
 | Markup or scripts inside your logs | Messages are rendered as text and Markdown only; raw HTML in a log is shown, never run |
 
+### The MCP server
+
+The MCP server (`npm run mcp`, see the [guide](guide.md#let-claude-search-your-history))
+sends nothing over the network either: it opens no port and answers only the Claude
+Code (or Codex) process that started it, over that process's standard input and
+output. But its whole purpose is to hand parts of your history to Claude, and Claude
+Code sends its conversation to Anthropic as usual. So treat adding it like pasting
+parts of your history into a chat. It masks secrets in everything it returns,
+whatever the display setting, it can only read (never change the index or run
+commands), and you can remove it with `claude mcp remove sessiondex`.
+
 ### The exceptions, all outside normal use
 
 - **Installing and updating** (`npm install`, `git pull`) download packages from
@@ -116,8 +130,8 @@ To turn Next.js telemetry off on your machine for every project, run
 
 **Read the code.** The parts that matter are short:
 `next.config.ts` (the browser policy), `proxy.ts` (the localhost guard),
-`scripts/next.mjs` (telemetry), `components/markdown.tsx` (images and links) and
-`lib/ingest.ts` (the only code that opens your logs).
+`scripts/next.mjs` (telemetry), `components/common/markdown.tsx` (images and links) and
+`services/ingest.ts` (the only code that opens your logs).
 
 **Run the tests.** `e2e/privacy.spec.ts` browses every page, including a session
 with a remote image, and fails if the browser makes a single request to anything
