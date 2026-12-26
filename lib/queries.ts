@@ -126,3 +126,22 @@ export function stats() {
     lastIngest: last ? (JSON.parse(last) as { at: number; ms: number; errors: string[] }) : null,
   };
 }
+
+/** Logs the index read this session from, not counting its subagent logs. */
+export function sessionLogFiles(id: string): string[] {
+  return (db().prepare("SELECT path FROM files WHERE session_id = ?").all(id) as { path: string }[]).map((r) => r.path);
+}
+
+export type HandoffRow = { kind: string; text: string; tool_name: string | null; ts: number | null };
+
+/** The main thread's prompts, replies and file-changing tool calls, in order, for a handoff note. */
+export function handoffRows(id: string): HandoffRow[] {
+  return db()
+    .prepare(
+      `SELECT kind, text, tool_name, ts FROM messages
+       WHERE session_id = ? AND is_sidechain = 0
+         AND (kind IN ('prompt','text') OR (kind = 'tool_use' AND tool_name IN ('Edit','MultiEdit','Write','NotebookEdit')))
+       ORDER BY ts, rowid`
+    )
+    .all(id) as HandoffRow[];
+}

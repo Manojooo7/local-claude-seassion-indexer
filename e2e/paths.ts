@@ -12,3 +12,4 @@ export const BLOG = "22222222-bbbb-4bbb-8bbb-000000000002";
 export const BIG = "33333333-cccc-4ccc-8ccc-000000000003";
 export const EXTRA = "44444444-dddd-4ddd-8ddd-000000000004";
 export const DOOMED = "55555555-eeee-4eee-8eee-000000000005";
+export const GONE = "66666666-ffff-4fff-8fff-000000000006"; // indexed, then its log deleted

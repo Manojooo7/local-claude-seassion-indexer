@@ -60,8 +60,8 @@ once, and the messages from both are merged.
 Click a session on the home page, a project page or a search result.
 
 - **The header** shows the title, project folder, git branch, start time, length
-  and message count. **Copy resume command** copies
-  `cd "<project>" && claude --resume <session id>` for your terminal.
+  and message count. **Continue** picks the session up again; see
+  [Continuing a session](#continuing-a-session).
 - **Your prompts and Claude's replies** are shown as a conversation. Claude's
   Markdown is formatted; code blocks keep their spacing.
 - **Tool calls** are collapsed to one line with an icon, such as `Bash · Run tests`
@@ -77,6 +77,41 @@ Click a session on the home page, a project page or a search result.
 - **Images in messages aren't loaded.** They show as a placeholder with the
   image's address, so viewing a session never contacts another site. Links work
   and open in a new tab.
+
+## Continuing a session
+
+The **Continue** menu at the top of a session offers three ways back in.
+
+- **Resume in a terminal** opens a new terminal window in the session's project
+  folder and runs `claude --resume <session id>`. You carry on in the same session.
+- **Continue as a copy in a terminal** runs the same with `--fork-session`. Claude
+  Code starts a new session from the old conversation and leaves the original as it
+  was, so you can try another direction without losing it.
+- **Copy resume command** and **Copy command to continue as a copy** copy those
+  commands instead, such as `cd /Users/you/code/app && claude --resume <id>`, for a
+  terminal you already have open or another computer.
+- **Start fresh with a handoff note** shows a short Markdown summary of the
+  session: what you asked, which files changed and Claude's last reply. Paste it
+  as the first message of a new session to start with a clean context. Secrets
+  are always masked in the note, even with masking turned off, because it is meant
+  to leave the app.
+
+Claude Code needs the session's original log to resume or fork it. If the log is
+in Claude Code's own folder (`~/.claude/projects`, or `$CLAUDE_CONFIG_DIR/projects`)
+the command uses the session ID. If it only exists in another folder you added,
+such as a backup, the command passes the log's full path, which `--resume` also
+accepts. If Claude Code has deleted the log, only the handoff note is offered.
+
+Which terminal opens:
+
+| System | Terminal |
+|---|---|
+| macOS | Your default app for `.command` files, which is Terminal unless you changed it |
+| Linux | `$TERMINAL` if set, else the first found of `x-terminal-emulator`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `alacritty`, `wezterm`, `foot` and `xterm` |
+| Windows | A new Command Prompt window |
+
+Claude Code runs in your login shell, so it finds `claude` the same way your own
+terminal does. When it exits, the window stays open in the project folder.
 
 ## Search
 

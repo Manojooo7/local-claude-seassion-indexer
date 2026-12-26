@@ -29,7 +29,9 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
   copied from another computer. A session that appears twice is stored once.
 - **Mask secrets** on screen. API keys, tokens and passwords that look like secrets
   are shown as `•••`.
-- **Resume** a session: copy the `cd … && claude --resume <id>` command with one click.
+- **Continue** a session: resume it in a new terminal with one click, continue it as a
+  copy that leaves the original alone, or start fresh from a handoff note, which
+  works even after Claude Code has deleted the log.
 - Light, dark or system theme. Works at phone width.
 
 | Search | Settings (dark) |
@@ -49,8 +51,8 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
 - **It isn't a server for other people.** It answers only requests addressed to
   `localhost`. Don't put it behind a public proxy: it has no login.
 - **It doesn't talk to Claude.** It doesn't call any AI API, doesn't need an API key,
-  and can't continue a session from the browser. It shows you the command to resume
-  one in your terminal.
+  When you click **Continue**, it opens a terminal that runs `claude --resume`, and
+  Claude Code takes it from there.
 - **It doesn't clean your logs.** Secret masking changes only what is shown on screen;
   the index keeps the text exactly as Claude Code wrote it. Treat `index.db` as
   private as `~/.claude` itself.

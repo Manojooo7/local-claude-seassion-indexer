@@ -2,7 +2,7 @@
 // config.json and indexes everything before the server starts.
 import fs from "node:fs";
 import path from "node:path";
-import { E2E_ROOT, E2E_HOME, E2E_LOGS, BIG, EXTRA, DOOMED } from "./paths";
+import { E2E_ROOT, E2E_HOME, E2E_LOGS, BIG, EXTRA, DOOMED, GONE } from "./paths";
 
 process.env.SESSIONDEX_HOME = E2E_HOME;
 
@@ -40,6 +40,17 @@ fs.writeFileSync(
   ].join("\n") + "\n"
 );
 
+// A session whose log Claude Code has since deleted: only the index still has it.
+const goneFile = path.join(E2E_LOGS, "big", "-Users-demo-gone", `${GONE}.jsonl`);
+fs.mkdirSync(path.dirname(goneFile), { recursive: true });
+fs.writeFileSync(
+  goneFile,
+  [
+    line(GONE, "/Users/demo/gone", "user", "g1", "2026-10-01T08:00:00Z", "Write the release notes"),
+    line(GONE, "/Users/demo/gone", "assistant", "g2", "2026-10-01T08:00:10Z", [{ type: "text", text: "Drafted them in NOTES.md." }]),
+  ].join("\n") + "\n"
+);
+
 // A folder that is not configured yet; the settings test adds it.
 fs.mkdirSync(path.join(E2E_LOGS, "extra", "-Users-demo-extra"), { recursive: true });
 fs.writeFileSync(
@@ -70,5 +81,6 @@ fs.writeFileSync(
 void (async () => {
   const { ingestAll } = await import("../lib/ingest");
   const r = await ingestAll();
+  fs.rmSync(goneFile);
   console.log(`[e2e] indexed ${r.filesRead} files into ${E2E_HOME}`);
 })();
