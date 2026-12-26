@@ -130,8 +130,8 @@ To turn Next.js telemetry off on your machine for every project, run
 
 **Read the code.** The parts that matter are short:
 `next.config.ts` (the browser policy), `proxy.ts` (the localhost guard),
-`scripts/next.mjs` (telemetry), `components/markdown.tsx` (images and links) and
-`lib/ingest.ts` (the only code that opens your logs).
+`scripts/next.mjs` (telemetry), `components/common/markdown.tsx` (images and links) and
+`services/ingest.ts` (the only code that opens your logs).
 
 **Run the tests.** `e2e/privacy.spec.ts` browses every page, including a session
 with a remote image, and fails if the browser makes a single request to anything

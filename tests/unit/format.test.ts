@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { ago, duration, plural, when } from "../../lib/format";
-import { toolIcon } from "../../components/tool-icon";
-import { plainSnippet } from "../../components/snippet";
+import { toolIcon } from "../../components/common/tool-icon";
+import { plainSnippet } from "../../components/common/snippet";
 import { Bot, FilePen, Terminal, Wrench } from "lucide-react";
 
 describe("duration", () => {

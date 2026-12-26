@@ -12,8 +12,8 @@ import pkg from "../package.json";
 for (const k of ["log", "info", "debug"] as const) console[k] = (...a: unknown[]) => console.error(...a);
 
 async function main() {
-  const { TOOLS, INSTRUCTIONS } = await import("../lib/mcp-tools");
-  const { dataHome } = await import("../lib/config");
+  const { TOOLS, INSTRUCTIONS } = await import("../services/mcp-tools");
+  const { dataHome } = await import("../services/config");
   const handle = createHandler({ name: "sessiondex", title: "Sessiondex", version: pkg.version, instructions: INSTRUCTIONS }, TOOLS);
   console.error(`Sessiondex MCP server ready. Index: ${dataHome()}`);
 

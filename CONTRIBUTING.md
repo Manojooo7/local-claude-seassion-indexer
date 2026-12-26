@@ -48,16 +48,20 @@ folder, and never touch `~/.sessiondex`.
 
 ## Where things go
 
-See [docs/architecture.md](docs/architecture.md) for how the pieces fit. In short:
+See [docs/architecture.md](docs/architecture.md) for how the pieces fit. Pages render
+components, components get data and actions from hooks, and hooks call services; only
+services touch the index, files or the terminal. In short:
 
 | Change | Where | Test it in |
 |---|---|---|
 | Reading a new kind of log line | `lib/parser.ts` | `tests/unit/parser.test.ts`, plus a line in `fixtures/` |
-| Scanning and indexing | `lib/ingest.ts` | `tests/unit/ingest*.test.ts` |
-| Queries and search | `lib/queries.ts` | `tests/unit/ingest.test.ts` |
+| Scanning and indexing | `services/ingest.ts` | `tests/unit/ingest*.test.ts` |
+| Queries and search | `services/queries.ts` | `tests/unit/ingest.test.ts` |
 | Turns and paging | `lib/turns.ts` | `tests/unit/turns.test.ts` |
 | A new secret pattern | `lib/redact.ts` | `tests/unit/redact.test.ts` |
-| A page or component | `app/`, `components/` | a component test in `tests/unit/` or a spec in `e2e/` |
+| A page | `app/` renders one view from `components/<area>/` | a spec in `e2e/` |
+| What a page shows or a button does | `hooks/<area>/` | a component test in `tests/unit/` or a spec in `e2e/` |
+| Reading or writing data | `services/`, server actions in `services/actions/` | `tests/unit/` |
 
 **When Claude Code changes its log format**: add a made-up sample of the new line
 to `fixtures/` and a failing test first, then change the parser. Keep reading
@@ -66,7 +70,7 @@ old formats too; people have old logs.
 **UI**: use the shadcn/ui components in `components/ui/` and Lucide icons. Add a
 new primitive with `npx shadcn@latest add <name>`. No emoji in the UI.
 
-**Database schema**: `lib/db.ts` uses `CREATE … IF NOT EXISTS`, so new tables and
+**Database schema**: `services/db.ts` uses `CREATE … IF NOT EXISTS`, so new tables and
 indexes are fine. Changing an existing table needs a migration for existing
 `index.db` files; say so in the pull request.
 

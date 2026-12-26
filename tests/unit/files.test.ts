@@ -39,9 +39,9 @@ function write(project: string, sid: string, ts: string, tools: { name: string; 
   fs.writeFileSync(path.join(dir, `${sid}.jsonl`), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 }
 
-let files: typeof import("../../lib/files");
-let q: typeof import("../../lib/queries");
-let db: typeof import("../../lib/db").db;
+let files: typeof import("../../services/files");
+let q: typeof import("../../services/queries");
+let db: typeof import("../../services/db").db;
 
 beforeAll(async () => {
   write("alpha", EDIT, "2026-12-19T10:00:00Z", [
@@ -66,10 +66,10 @@ beforeAll(async () => {
     path.join(home, "config.json"),
     JSON.stringify({ sources: [{ id: "a", label: "Logs", path: logs, enabled: true }], redactSecrets: true, autoScanSeconds: 0 })
   );
-  const { ingestAll } = await import("../../lib/ingest");
-  files = await import("../../lib/files");
-  q = await import("../../lib/queries");
-  ({ db } = await import("../../lib/db"));
+  const { ingestAll } = await import("../../services/ingest");
+  files = await import("../../services/files");
+  q = await import("../../services/queries");
+  ({ db } = await import("../../services/db"));
   await ingestAll();
 });
 afterAll(() => {
@@ -143,11 +143,11 @@ test("splitPath and fileHref", () => {
 });
 
 test("a deleted session drops out of the files view and comes back on restore", async () => {
-  const forget = await import("../../lib/forget");
+  const forget = await import("../../services/forget");
   expect(forget.deleteSession(EDIT)).toBe(true);
   expect(files.fileSessions(APP).map((s) => s.id)).toEqual([READ]);
   expect(files.touchedFiles({ text: "app.ts" }).files[0]).toMatchObject({ sessions: 1, changed: 0 });
   expect(forget.restoreSession(EDIT)).toBe(true);
-  await (await import("../../lib/ingest")).ingestAll();
+  await (await import("../../services/ingest")).ingestAll();
   expect(files.fileSessions(APP).map((s) => s.id)).toEqual([EDIT, READ]);
 });

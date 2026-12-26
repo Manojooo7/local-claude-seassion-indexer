@@ -112,8 +112,8 @@ function write(project: string, sid: string, ts: string, turns: { prompt: string
 }
 
 describe("tools", () => {
-  let tools: typeof import("../../lib/mcp-tools");
-  let db: typeof import("../../lib/db").db;
+  let tools: typeof import("../../services/mcp-tools");
+  let db: typeof import("../../services/db").db;
   const run = async (name: string, args: Record<string, unknown> = {}) => {
     const t = tools.TOOLS.find((x) => x.name === name)!;
     expect(checkArgs(t.inputSchema, args)).toBeNull();
@@ -142,9 +142,9 @@ describe("tools", () => {
       // Masking is off for display: what the tools return must be masked anyway.
       JSON.stringify({ sources: [{ id: "a", label: "Logs", path: logs, enabled: true }], redactSecrets: false, autoScanSeconds: 0 })
     );
-    const { ingestAll } = await import("../../lib/ingest");
-    tools = await import("../../lib/mcp-tools");
-    ({ db } = await import("../../lib/db"));
+    const { ingestAll } = await import("../../services/ingest");
+    tools = await import("../../services/mcp-tools");
+    ({ db } = await import("../../services/db"));
     await ingestAll();
   });
   afterAll(() => {

@@ -15,10 +15,10 @@ const STRIPE = "11111111-aaaa-4aaa-8aaa-000000000001"; // in projects/ and in ba
 const BLOG = "22222222-bbbb-4bbb-8bbb-000000000002"; // only in projects/
 const blogFile = () => path.join(logs, "projects", "-Users-demo-code-blog", `${BLOG}.jsonl`);
 
-let ingestAll: typeof import("../../lib/ingest").ingestAll;
-let db: typeof import("../../lib/db").db;
-let cfg: typeof import("../../lib/config");
-let forget: typeof import("../../lib/forget");
+let ingestAll: typeof import("../../services/ingest").ingestAll;
+let db: typeof import("../../services/db").db;
+let cfg: typeof import("../../services/config");
+let forget: typeof import("../../services/forget");
 
 beforeAll(async () => {
   fs.cpSync(path.resolve("fixtures"), logs, { recursive: true });
@@ -34,10 +34,10 @@ beforeAll(async () => {
       autoScanSeconds: 0,
     })
   );
-  ({ ingestAll } = await import("../../lib/ingest"));
-  ({ db } = await import("../../lib/db"));
-  cfg = await import("../../lib/config");
-  forget = await import("../../lib/forget");
+  ({ ingestAll } = await import("../../services/ingest"));
+  ({ db } = await import("../../services/db"));
+  cfg = await import("../../services/config");
+  forget = await import("../../services/forget");
   await ingestAll();
 });
 afterAll(() => {

@@ -2,9 +2,8 @@ import { test, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { claudeProjectsDir, findResumeTarget } from "../../services/resume-target";
 import {
-  claudeProjectsDir,
-  findResumeTarget,
   isSessionId,
   quotePosix,
   resumeArgs,

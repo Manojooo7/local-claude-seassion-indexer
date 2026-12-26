@@ -14,9 +14,9 @@ const STRIPE = "11111111-aaaa-4aaa-8aaa-000000000001";
 const BLOG = "22222222-bbbb-4bbb-8bbb-000000000002";
 const blogFile = () => path.join(logs, "projects", "-Users-demo-code-blog", `${BLOG}.jsonl`);
 
-let ingestAll: typeof import("../../lib/ingest").ingestAll;
-let db: typeof import("../../lib/db").db;
-let detectSource: typeof import("../../lib/config").detectSource;
+let ingestAll: typeof import("../../services/ingest").ingestAll;
+let db: typeof import("../../services/db").db;
+let detectSource: typeof import("../../services/config").detectSource;
 
 beforeAll(async () => {
   fs.cpSync(path.resolve("fixtures"), logs, { recursive: true });
@@ -34,9 +34,9 @@ beforeAll(async () => {
       autoScanSeconds: 0,
     })
   );
-  ({ ingestAll } = await import("../../lib/ingest"));
-  ({ db } = await import("../../lib/db"));
-  ({ detectSource } = await import("../../lib/config"));
+  ({ ingestAll } = await import("../../services/ingest"));
+  ({ db } = await import("../../services/db"));
+  ({ detectSource } = await import("../../services/config"));
 });
 afterAll(() => {
   db().close();

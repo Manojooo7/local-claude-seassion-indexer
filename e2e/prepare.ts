@@ -103,7 +103,7 @@ fs.writeFileSync(
 );
 
 void (async () => {
-  const { ingestAll } = await import("../lib/ingest");
+  const { ingestAll } = await import("../services/ingest");
   const r = await ingestAll();
   fs.rmSync(goneFile);
   console.log(`[e2e] indexed ${r.filesRead} files into ${E2E_HOME}`);

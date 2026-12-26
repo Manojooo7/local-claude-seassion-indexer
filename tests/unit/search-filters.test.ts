@@ -42,9 +42,9 @@ function write(project: string, sid: string, ts: string, prompt: string, tools: 
   fs.writeFileSync(path.join(dir, `${sid}.jsonl`), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 }
 
-let q: typeof import("../../lib/queries");
-let marks: typeof import("../../lib/marks");
-let db: typeof import("../../lib/db").db;
+let q: typeof import("../../services/queries");
+let marks: typeof import("../../services/marks");
+let db: typeof import("../../services/db").db;
 const ids = (rows: { id: string }[]) => [...new Set(rows.map((r) => r.id))].sort();
 
 beforeAll(async () => {
@@ -70,10 +70,10 @@ beforeAll(async () => {
     path.join(home, "config.json"),
     JSON.stringify({ sources: [{ id: "a", label: "Logs", path: logs, enabled: true }], redactSecrets: true, autoScanSeconds: 0 })
   );
-  const { ingestAll } = await import("../../lib/ingest");
-  q = await import("../../lib/queries");
-  marks = await import("../../lib/marks");
-  ({ db } = await import("../../lib/db"));
+  const { ingestAll } = await import("../../services/ingest");
+  q = await import("../../services/queries");
+  marks = await import("../../services/marks");
+  ({ db } = await import("../../services/db"));
   await ingestAll();
 });
 afterAll(() => {

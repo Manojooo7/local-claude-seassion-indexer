@@ -13,10 +13,10 @@ flowchart LR
     idx[("~/.sessiondex/index.db<br/>SQLite + FTS5")]
   end
   subgraph proc["Node.js process (127.0.0.1:3210)"]
-    ingest["Indexer<br/>lib/ingest.ts + lib/parser.ts"]
+    ingest["Indexer<br/>services/ingest.ts + lib/parser.ts"]
     timer["Startup + rescan timer<br/>instrumentation.ts"]
     pages["Server components<br/>app/**/page.tsx"]
-    actions["Server actions<br/>app/actions.ts"]
+    actions["Server actions<br/>services/actions/"]
     guard["Host guard<br/>proxy.ts"]
   end
   browser["Your browser"]
@@ -44,46 +44,73 @@ flowchart LR
 
 ## Code layout
 
+The code is in four layers, and each one only calls the layer below it:
+
 ```
-app/                     Next.js App Router
-  layout.tsx             shell: sidebar, theme, fonts
-  page.tsx               recent sessions
-  p/[projectId]/         one project's sessions
-  s/[sessionId]/         a session: turns, paging, toggles, deep links
-    handoff/             handoff note to start a fresh session
-    export/              Markdown download of the session (route handler)
-  search/                full-text search
-  starred/, tags/[tag]/  starred sessions, sessions with one tag
-  settings/              folders, preferences, index stats
-  actions.ts             server actions: add/pause/remove folder, save settings, rescan,
-                         open a session in a terminal, star/tag/note a session
-components/              app components (session blocks, search form, sidebar…)
-components/ui/           shadcn/ui primitives, owned by this repo
+app/          pages     read the URL and render one view component. No logic, no data.
+components/   UI        what things look like. Get their data from hooks.
+hooks/        logic     what to show and what a click does. Get data from services.
+services/     data      the SQLite index, config.json, log folders, the terminal, server actions.
+lib/          helpers   pure functions with no data access, used by every layer.
+```
+
+A page such as `app/s/[sessionId]/page.tsx` only reads its params and renders
+`<SessionView>`. `SessionView` calls `getSessionView()` in `hooks/session/`, which
+asks `services/queries.ts` for the rows, works out turns, pages and links, and returns
+everything the components draw.
+
+Hooks come in two kinds, because server components can't call React hooks:
+
+- **Server hooks**, `get…View()` in `hooks/<area>/<area>-view.ts`. Plain functions,
+  marked `server-only`, called by async server components.
+- **Client hooks**, `use…()` in `hooks/<area>/use-….ts`. Real React hooks with state,
+  called by client components. They call server actions in `services/actions/`.
+
+```
+app/                       routes only: each page renders one view component
+  layout.tsx               fonts and <AppShell>
+  s/[sessionId]/export/    Markdown download (route handler, calls a hook)
+components/
+  ui/                      shadcn/ui primitives, owned by this repo
+  common/                  shared pieces: page header, empty state, confirm dialog, Markdown…
+  layout/                  app shell, sidebar, theme
+  sessions/                session lists: recent, project, starred, tag
+  session/                 one session: header, notes, files, pager, turns, blocks, handoff
+  search/, files/, stats/, settings/
+hooks/                     same areas as components/
+  common/display.ts        the text cleaner that follows the "Hide secrets" setting
+  session/session-view.ts  turns, paging and links for the session page
+  session/use-star.ts …    client hooks: star, tags and note, continue, delete
+  settings/use-….ts        add folder, rescan, folder actions, restore, preferences
+services/
+  actions/                 server actions: folders.ts, sessions.ts, marks.ts
+  config.ts                config.json, data folder, folder detection
+  db.ts                    connection and schema
+  ingest.ts                scanning and incremental indexing
+  queries.ts               read queries and search
+  marks.ts                 stars, tags and notes on sessions
+  files.ts, stats.ts       the files view and the stats page
+  forget.ts                deleting sessions and forgetting removed folders
+  resume-target.ts         finding a session's log on disk so it can be resumed
+  terminal.ts              opening a terminal that runs claude --resume
+  mcp-tools.ts             the MCP tools: search, list, read a session, file history (always masked)
 lib/
-  config.ts              config.json, data folder, folder detection
-  db.ts                  connection and schema
-  parser.ts              one .jsonl line → typed rows
-  ingest.ts              scanning and incremental indexing
-  queries.ts             read queries and search
-  marks.ts               stars, tags and notes on sessions
-  turns.ts               grouping blocks into turns, paging (pure functions)
-  redact.ts              secret masking for display
-  resume.ts              finding a session's log, resume and fork commands
-  terminal.ts            opening a terminal that runs claude --resume
-  handoff.ts             handoff note (always masked)
-  export.ts              Markdown export (always masked)
-  mcp-protocol.ts        a small MCP server over JSON-RPC lines (pure, no dependencies)
-  mcp-tools.ts           the MCP tools: search, list, read a session, file history (always masked)
-  mcp-setup.ts           the `claude mcp add` / `codex mcp add` commands shown in Settings
-  format.ts, markers.ts  small helpers
-proxy.ts                 rejects requests not addressed to localhost
-instrumentation.ts       first scan on startup, then the rescan loop
-scripts/next.mjs         runs Next.js with telemetry off
-scripts/ingest.ts        `npm run ingest`: scan from the command line
-scripts/mcp.ts           `npm run mcp`: the MCP server over stdin/stdout
-tests/unit/              Vitest: parser, ingest, redaction, paging, components
-e2e/                     Playwright: the app in a real browser
-fixtures/                sample logs used by tests and the demo
+  parser.ts, codex-parser.ts  one .jsonl line → typed rows
+  turns.ts                 grouping blocks into turns, paging
+  redact.ts                secret masking
+  resume.ts                resume and fork commands
+  handoff.ts, export.ts    handoff note and Markdown export (always masked)
+  mcp-protocol.ts          a small MCP server over JSON-RPC lines (no dependencies)
+  mcp-setup.ts             the `claude mcp add` / `codex mcp add` commands shown in Settings
+  search-params.ts, stats-range.ts, file-path.ts, format.ts, markers.ts, agents.ts, utils.ts
+proxy.ts                   rejects requests not addressed to localhost
+instrumentation.ts         first scan on startup, then the rescan loop
+scripts/next.mjs           runs Next.js with telemetry off
+scripts/ingest.ts          `npm run ingest`: scan from the command line
+scripts/mcp.ts             `npm run mcp`: the MCP server over stdin/stdout
+tests/unit/                Vitest: parser, ingest, redaction, paging, components
+e2e/                       Playwright: the app in a real browser
+fixtures/                  sample logs used by tests and the demo
 ```
 
 ## Where the data comes from
@@ -114,7 +141,7 @@ list of content blocks (`text`, `thinking`, `tool_use`, `tool_result`, `image`).
 
 ## The index
 
-`lib/db.ts` creates the schema on first open. The database runs in WAL mode, so
+`services/db.ts` creates the schema on first open. The database runs in WAL mode, so
 reads never wait for a scan that is writing.
 
 ```mermaid
@@ -187,7 +214,7 @@ erDiagram
 
 ## Indexing
 
-`ingestAll()` in `lib/ingest.ts` runs at startup, on the rescan timer
+`ingestAll()` in `services/ingest.ts` runs at startup, on the rescan timer
 (`instrumentation.ts`, every 60 s by default), on **Rescan now**, and after adding
 a folder. Only one scan runs at a time; callers that arrive during a scan share
 its result.
@@ -233,7 +260,7 @@ as much as a short one:
    are turned on, so a deep link always lands on a visible block.
 4. **Text for this page only**: `blockTexts()` fetches the text of just the blocks
    on screen, in one query.
-5. **Render**: `components/session-blocks.tsx` draws each block. Prompts and
+5. **Render**: `components/session/session-blocks.tsx` draws each block. Prompts and
    replies are Markdown (`react-markdown`, no raw HTML, images replaced by a
    placeholder). Tool calls are `<details>` with a one-line label from
    `toolLabel()`. A run of subagent turns is framed once. All text passes through
@@ -244,7 +271,7 @@ be linked, reloaded and navigated with Back.
 
 ## Search
 
-`search()` in `lib/queries.ts`:
+`search()` in `services/queries.ts`:
 
 - Each word is quoted before being passed to FTS5 `MATCH`, so `AND`, `NEAR`,
   quotes and other FTS syntax in your input are plain text and can't break the
@@ -252,7 +279,7 @@ be linked, reloaded and navigated with Back.
 - Searches `prompt` and `text` blocks, or all kinds with **Tool output**.
 - Ranks by `bm25`, returns up to 100 hits with an FTS `snippet()` around the
   match. The snippet's highlight markers are control characters (`\u0002`,
-  `\u0003`) that can't occur in normal text; `components/snippet.tsx` turns them
+  `\u0003`) that can't occur in normal text; `components/common/snippet.tsx` turns them
   into `<mark>` after the text is escaped, so log content can never inject markup.
 
 ## Security model
@@ -266,15 +293,15 @@ network, web pages open in the same browser, content inside the logs) is not.
 | Other machines on the network | Listen on `127.0.0.1` only | `package.json` scripts |
 | DNS rebinding: a website points its domain at `127.0.0.1` and reads pages | Reject any request whose `Host` isn't `localhost`, `127.0.0.1` or `[::1]` | `proxy.ts` |
 | Cross-site form posts (CSRF) to change settings | Next.js server actions check the request's `Origin` against its `Host` | built into Next.js |
-| Malicious content in logs (a tool output with HTML, a `javascript:` link) | React escapes text; Markdown renders without raw HTML; unsafe URLs are dropped | `components/markdown.tsx` |
-| Tracking pixels and data exfiltration through images | Images aren't loaded; CSP allows only same-origin requests | `components/markdown.tsx`, `next.config.ts` |
+| Malicious content in logs (a tool output with HTML, a `javascript:` link) | React escapes text; Markdown renders without raw HTML; unsafe URLs are dropped | `components/common/markdown.tsx` |
+| Tracking pixels and data exfiltration through images | Images aren't loaded; CSP allows only same-origin requests | `components/common/markdown.tsx`, `next.config.ts` |
 | Leaking the local URL through links | `Referrer-Policy: no-referrer`, links have `rel="noreferrer"` | `next.config.ts` |
 | Framing the app in another site (clickjacking) | `frame-ancestors 'none'` | `next.config.ts` |
 | Secrets visible while screen sharing | Pattern-based masking at display time | `lib/redact.ts` |
-| A page or log making the app run a command | Opening a terminal takes only a session ID, checked as a UUID and looked up in the index; the server builds the fixed `claude --resume` command itself | `app/actions.ts`, `lib/resume.ts`, `lib/terminal.ts` |
+| A page or log making the app run a command | Opening a terminal takes only a session ID, checked as a UUID and looked up in the index; the server builds the fixed `claude --resume` command itself | `services/actions/sessions.ts`, `lib/resume.ts`, `services/terminal.ts` |
 | Secrets leaving in a handoff note or an export | Both are always masked, whatever the display setting | `lib/handoff.ts`, `lib/export.ts` |
-| Secrets reaching Claude through the MCP server | Every tool answer is masked, whatever the display setting; search excerpts are cut from the masked text, so a secret can't be cut in half before masking | `lib/mcp-tools.ts` |
-| Text in old logs (a fetched web page, say) steering Claude through the MCP server | The tools can only read: no tool writes the index, runs a command or opens a network connection. It talks only over the stdio of the process that started it | `lib/mcp-tools.ts`, `scripts/mcp.ts` |
+| Secrets reaching Claude through the MCP server | Every tool answer is masked, whatever the display setting; search excerpts are cut from the masked text, so a secret can't be cut in half before masking | `services/mcp-tools.ts` |
+| Text in old logs (a fetched web page, say) steering Claude through the MCP server | The tools can only read: no tool writes the index, runs a command or opens a network connection. It talks only over the stdio of the process that started it | `services/mcp-tools.ts`, `scripts/mcp.ts` |
 | Telemetry from the framework | `NEXT_TELEMETRY_DISABLED=1` for every script | `scripts/next.mjs` |
 
 Out of scope: someone with access to your user account can read `index.db`, just

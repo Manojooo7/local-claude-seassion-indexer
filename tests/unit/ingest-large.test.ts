@@ -19,8 +19,8 @@ const LARGE_TIMEOUT = 60_000;
 const BIG = "33333333-cccc-4ccc-8ccc-000000000003";
 const bigFile = path.join(projectDir, `${BIG}.jsonl`);
 
-let ingestAll: typeof import("../../lib/ingest").ingestAll;
-let db: typeof import("../../lib/db").db;
+let ingestAll: typeof import("../../services/ingest").ingestAll;
+let db: typeof import("../../services/db").db;
 const one = <T = Record<string, unknown>>(sql: string, ...args: unknown[]) => db().prepare(sql).get(...args) as T;
 
 /**
@@ -59,8 +59,8 @@ beforeAll(async () => {
       autoScanSeconds: 0,
     })
   );
-  ({ ingestAll } = await import("../../lib/ingest"));
-  ({ db } = await import("../../lib/db"));
+  ({ ingestAll } = await import("../../services/ingest"));
+  ({ db } = await import("../../services/db"));
 });
 afterEach(() => vi.restoreAllMocks());
 afterAll(() => {

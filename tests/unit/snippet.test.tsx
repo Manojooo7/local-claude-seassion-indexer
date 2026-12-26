@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest";
 import { render } from "@testing-library/react";
-import { Snippet } from "../../components/snippet";
+import { Snippet } from "../../components/common/snippet";
 import { MARK_END, MARK_START } from "../../lib/markers";
 
 test("turns marker characters into <mark>", () => {

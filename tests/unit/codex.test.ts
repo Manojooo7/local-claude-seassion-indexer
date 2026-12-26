@@ -7,8 +7,9 @@ import { codexSessionId, isCodexLog, parseCodexLine } from "../../lib/codex-pars
 import { patchFiles, resolveIn } from "../../lib/file-path";
 import { toolLabel } from "../../lib/parser";
 import { buildHandoff } from "../../lib/handoff";
-import { findCodexResumeTarget, resumeArgs, resumeCommand } from "../../lib/resume";
-import { posixScript, cmdScript } from "../../lib/terminal";
+import { resumeArgs, resumeCommand } from "../../lib/resume";
+import { findCodexResumeTarget } from "../../services/resume-target";
+import { posixScript, cmdScript } from "../../services/terminal";
 
 vi.mock("server-only", () => ({}));
 
@@ -23,11 +24,11 @@ const SID = "99999999-0000-4000-8000-000000000009";
 const line = (type: string, payload: object, timestamp = "2026-12-18T09:00:00.000Z") =>
   JSON.stringify({ timestamp, type, payload });
 
-let db: typeof import("../../lib/db").db;
-let ingestAll: typeof import("../../lib/ingest").ingestAll;
-let detectSource: typeof import("../../lib/config").detectSource;
-let files: typeof import("../../lib/files");
-let q: typeof import("../../lib/queries");
+let db: typeof import("../../services/db").db;
+let ingestAll: typeof import("../../services/ingest").ingestAll;
+let detectSource: typeof import("../../services/config").detectSource;
+let files: typeof import("../../services/files");
+let q: typeof import("../../services/queries");
 
 beforeAll(async () => {
   fs.cpSync(path.resolve("fixtures"), logs, { recursive: true });
@@ -44,11 +45,11 @@ beforeAll(async () => {
       autoScanSeconds: 0,
     })
   );
-  ({ db } = await import("../../lib/db"));
-  ({ ingestAll } = await import("../../lib/ingest"));
-  ({ detectSource } = await import("../../lib/config"));
-  files = await import("../../lib/files");
-  q = await import("../../lib/queries");
+  ({ db } = await import("../../services/db"));
+  ({ ingestAll } = await import("../../services/ingest"));
+  ({ detectSource } = await import("../../services/config"));
+  files = await import("../../services/files");
+  q = await import("../../services/queries");
   await ingestAll();
 });
 afterAll(() => {

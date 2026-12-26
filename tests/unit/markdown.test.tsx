@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { Markdown } from "../../components/markdown";
+import { Markdown } from "../../components/common/markdown";
 
 test("remote images are shown as a placeholder and never loaded", () => {
   const { container } = render(<Markdown text="Look: ![diagram](https://example.com/pixel.png?u=me)" />);

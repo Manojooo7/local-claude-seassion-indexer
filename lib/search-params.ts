@@ -60,3 +60,12 @@ export function parseSearch(p: SearchParams, now = Date.now()): ParsedSearch {
 export function extraFilterCount(s: ParsedSearch): number {
   return [s.agent, s.tool, s.file, s.since, s.starred, s.tag].filter(Boolean).length;
 }
+
+/** The search page with the extra filters off, keeping the words and the first-row choices. */
+export function clearFiltersHref(s: ParsedSearch): string {
+  const clear = new URLSearchParams();
+  if (s.q) clear.set("q", s.q);
+  if (s.projectId) clear.set("project", s.projectId);
+  if (s.includeTools) clear.set("tools", "1");
+  return `/search?${clear}`;
+}
