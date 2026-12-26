@@ -7,6 +7,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
+  Download,
   FolderClosed,
   GitBranch,
   MessageSquare,
@@ -101,6 +102,9 @@ export default async function SessionPage({
   };
   // Showing or hiding blocks changes how turns fall into pages, so toggles go back to page 1.
   const toggle = (key: "thinking" | "meta", on: boolean) => href({ [key]: on ? null : "1", page: null });
+  // The export shows the same kinds of blocks as the page does now.
+  const exportQuery = new URLSearchParams({ ...(showThinking && { thinking: "1" }), ...(showMeta && { meta: "1" }) }).toString();
+  const exportHref = `/s/${session.id}/export${exportQuery ? "?" + exportQuery : ""}`;
 
   const pager =
     view.pages > 1 ? (
@@ -202,6 +206,13 @@ export default async function SessionPage({
                 <Bot />
                 System & subagents
               </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              {/* A plain link: the export is a file download, not a page to prefetch. */}
+              <a href={exportHref} download title="Download this session as Markdown, with secrets masked">
+                <Download />
+                Export
+              </a>
             </Button>
             <ContinueMenu
               commands={commands}
