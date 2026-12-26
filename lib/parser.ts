@@ -1,5 +1,6 @@
 /**
- * Turns one line of a Claude Code .jsonl session log into rows.
+ * Turns one line of a Claude Code .jsonl session log into rows (lib/codex-parser.ts does the
+ * same for Codex logs).
  * The format is not a stable public API, so every field is read defensively
  * and anything unrecognised is skipped rather than treated as an error.
  */
@@ -41,8 +42,10 @@ export type ParsedLine =
   | { type: "usage"; sessionId: string; ts: number | null; isSidechain: boolean; usage: Usage }
   | { type: "title"; sessionId: string; title: string }
   | { type: "summary"; sessionId?: string; summary: string; leafUuid?: string }
-  | { type: "context"; sessionId: string; cwd?: string; gitBranch?: string; ts: number | null }
+  | { type: "context"; sessionId: string; cwd?: string; gitBranch?: string; model?: string; ts: number | null }
   | { type: "skip" };
+
+import { PATCH_TOOL, patchFiles } from "./file-path";
 
 const MAX_BLOCK = 100_000; // characters kept per block; huge tool outputs are cut
 
@@ -216,8 +219,21 @@ export function parseLine(line: string): ParsedLine | null {
   return usage ? { ...base, blocks, usage } : { ...base, blocks };
 }
 
+/** Codex's shell tool takes argv, often ["bash", "-lc", "<script>"]: show the script. */
+function shellCommand(v: unknown): string | undefined {
+  if (!Array.isArray(v) || !v.every((x) => typeof x === "string")) return undefined;
+  const i = v.findIndex((x) => x === "-c" || x === "-lc");
+  return i >= 0 && i === v.length - 2 ? v[i + 1] : v.join(" ");
+}
+
 /** A one-line label for a tool call, e.g. "Bash · npm test". */
 export function toolLabel(name: string, inputJson: string): string {
+  // Codex's patches are plain text: name the files they touch.
+  if (name === PATCH_TOOL) {
+    const files = patchFiles(inputJson);
+    const shown = files.slice(0, 3).join(", ") + (files.length > 3 ? ` +${files.length - 3} more` : "");
+    return files.length ? `${name} · ${shown}` : name;
+  }
   let input: Json = {};
   try {
     const v = JSON.parse(inputJson);
@@ -228,6 +244,8 @@ export function toolLabel(name: string, inputJson: string): string {
   const hint =
     str(input.description) ??
     str(input.command) ??
+    shellCommand(input.command) ??
+    str(input.cmd) ??
     str(input.file_path) ??
     str(input.path) ??
     str(input.pattern) ??

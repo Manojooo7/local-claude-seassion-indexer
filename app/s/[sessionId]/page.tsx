@@ -15,7 +15,9 @@ import {
   Trash2,
 } from "lucide-react";
 import { getSession, sessionOutline, blockTexts, sessionLogFiles } from "@/lib/queries";
-import { findResumeTarget, resumeArgs, resumeCommand } from "@/lib/resume";
+import { cannotResumeReason, findAgentResumeTarget, resumeArgs, resumeCommand } from "@/lib/resume";
+import { AGENTS, agentOf } from "@/lib/agents";
+import { AgentBadge } from "@/components/agent-badge";
 import {
   buildTurns,
   groupSidechains,
@@ -58,11 +60,11 @@ export default async function SessionPage({
   const marks = getMarks(session.id);
   const clean = readConfig().redactSecrets ? redact : (t: string) => t;
   const outline = sessionOutline(sessionId);
-  const resumeTarget = findResumeTarget(session.id, sessionLogFiles(session.id));
-  const commands = resumeTarget && {
-    resume: resumeCommand(session.project_cwd, resumeArgs(session.id, resumeTarget, false)),
-    fork: resumeCommand(session.project_cwd, resumeArgs(session.id, resumeTarget, true)),
-  };
+  const agent = AGENTS[agentOf(session.agent)];
+  const resumeTarget = findAgentResumeTarget(session.agent, session.id, sessionLogFiles(session.id));
+  const command = (fork: boolean) =>
+    resumeCommand(session.project_cwd, resumeArgs(session.id, resumeTarget!, fork, session.agent), undefined, session.agent);
+  const commands = resumeTarget && { resume: command(false), fork: command(true) };
 
   // A search result links to one block (?block=rowid). Make sure it is shown even if it is
   // thinking, a system message or a subagent message, which are hidden by default.
@@ -181,6 +183,7 @@ export default async function SessionPage({
           <StarButton starred={marks.starred} save={setStar.bind(null, session.id)} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+          <AgentBadge agent={session.agent} />
           <span className={meta}>
             <CalendarClock />
             {when(session.started_at)}
@@ -226,6 +229,7 @@ export default async function SessionPage({
               commands={commands}
               open={openInTerminal.bind(null, session.id)}
               handoffHref={`/s/${session.id}/handoff`}
+              cannotResume={cannotResumeReason(session.agent)}
             />
             <ConfirmAction
               action={deleteSession.bind(null, session.id)}
@@ -236,7 +240,7 @@ export default async function SessionPage({
                 <>
                   <p>
                     Its messages and subagent messages are removed from search and from this app. The original .jsonl log
-                    is not touched, and Claude Code can still resume it.
+                    is not touched, and {agent.label} can still resume it.
                   </p>
                   <p>
                     Scans will not add it back while the log exists. You can restore it under Settings → Deleted

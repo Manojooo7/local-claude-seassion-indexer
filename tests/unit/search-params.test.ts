@@ -9,6 +9,7 @@ test("an empty URL means no filters", () => {
     q: "",
     includeTools: false,
     projectId: "",
+    agent: "",
     tool: "",
     file: "",
     since: "",
@@ -27,6 +28,13 @@ test("reads every filter, trimming words and the path", () => {
   expect(p).toMatchObject({ q: "webhook", projectId: "abc", includeTools: true, tool: "Edit", file: "src/", since: "7d", starred: true, tag: "bug" });
   expect(p.sinceMs).toBe(NOW - 7 * 86_400_000);
   expect(extraFilterCount(p)).toBe(5);
+});
+
+test("the coding tool filter takes only known tools", () => {
+  expect(parseSearch({ app: "codex" }, NOW).agent).toBe("codex");
+  expect(extraFilterCount(parseSearch({ app: "codex" }, NOW))).toBe(1);
+  expect(parseSearch({ app: "any" }, NOW).agent).toBe("");
+  expect(parseSearch({ app: "toString" }, NOW).agent).toBe("");
 });
 
 test("the form's 'any' and 'all' values and unknown times are no filter", () => {

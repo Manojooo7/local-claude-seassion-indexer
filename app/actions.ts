@@ -9,7 +9,8 @@ import * as marks from "@/lib/marks";
 import fs from "node:fs";
 import { db } from "@/lib/db";
 import { getSession, sessionLogFiles } from "@/lib/queries";
-import { findResumeTarget, projectFolder, resumeArgs } from "@/lib/resume";
+import { cannotResumeReason, findAgentResumeTarget, projectFolder, resumeArgs } from "@/lib/resume";
+import { AGENTS, agentOf } from "@/lib/agents";
 import { openTerminal } from "@/lib/terminal";
 
 export type FormState = { ok?: string; error?: string };
@@ -30,7 +31,7 @@ export async function addSource(_prev: FormState, form: FormData): Promise<FormS
   if (found.kind === "missing") return { error: `Folder not found: ${expandHome(rawPath)}` };
   if (found.kind === "not-a-folder") return { error: `That path is a file, not a folder.` };
   if (found.kind === "empty") {
-    return { error: `No .jsonl session files in that folder or its direct subfolders.` };
+    return { error: `No Claude Code or Codex session logs in that folder or its subfolders.` };
   }
 
   const cfg = readConfig();
@@ -41,7 +42,12 @@ export async function addSource(_prev: FormState, form: FormData): Promise<FormS
   writeConfig(cfg);
   await ingestAll();
   revalidatePath("/", "layout");
-  const what = found.kind === "projects-root" ? `${found.dirs.length} projects` : "1 project folder";
+  const what =
+    found.kind === "codex-sessions"
+      ? "Codex's sessions folder"
+      : found.kind === "projects-root"
+        ? `${found.dirs.length} projects`
+        : "1 project folder";
   return { ok: `Added: ${found.sessionFiles} sessions in ${what}.` };
 }
 
@@ -115,14 +121,14 @@ export async function savePreferences(form: FormData) {
 export async function openInTerminal(id: string, fork: boolean): Promise<FormState> {
   const session = getSession(String(id));
   if (!session) return { error: "That session is not in the index." };
-  const target = findResumeTarget(session.id, sessionLogFiles(session.id));
-  if (!target) return { error: "The original log is gone, so Claude Code can't resume this session. Use a handoff note instead." };
+  const target = findAgentResumeTarget(session.agent, session.id, sessionLogFiles(session.id));
+  if (!target) return { error: `${cannotResumeReason(session.agent)} Use a handoff note instead.` };
   const cwd = projectFolder(session.project_cwd);
   if (!fs.statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
     return { error: `The project folder ${cwd} no longer exists.` };
   }
   try {
-    await openTerminal(cwd, resumeArgs(session.id, target, fork === true));
+    await openTerminal(cwd, resumeArgs(session.id, target, fork === true, session.agent), process.platform, AGENTS[agentOf(session.agent)].bin);
   } catch (e) {
     return { error: (e as Error).message };
   }

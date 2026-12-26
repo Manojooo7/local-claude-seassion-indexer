@@ -27,9 +27,18 @@ const ICONS: Record<string, LucideIcon> = {
   Task: Bot,
   Agent: Bot,
   TodoWrite: ListTodo,
+  // Codex
+  shell: Terminal,
+  shell_command: Terminal,
+  exec_command: Terminal,
+  write_stdin: Terminal,
+  apply_patch: FilePen,
+  update_plan: ListTodo,
+  web_search: Globe,
+  view_image: FileText,
 };
 
-/** Icon for a Claude Code tool name; MCP and unknown tools get a wrench. */
+/** Icon for a Claude Code or Codex tool name; MCP and unknown tools get a wrench. */
 export function toolIcon(name: string | null | undefined): LucideIcon {
   return (name && ICONS[name]) || Wrench;
 }

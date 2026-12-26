@@ -9,10 +9,11 @@ test.describe.configure({ mode: "serial" });
 test("lists the configured folders with their status", async ({ page }) => {
   await page.goto("/settings");
   const sources = page.getByTestId("source");
-  await expect(sources).toHaveCount(3);
+  await expect(sources).toHaveCount(4);
   const byPath = (dir: string) => sources.filter({ hasText: path.join(E2E_LOGS, dir) });
   await expect(byPath("projects")).toContainText("Projects folder · 2 session files in 2 projects");
   await expect(byPath("backup")).toContainText("Single project · 1 session file");
+  await expect(byPath("codex")).toContainText("Codex sessions · 1 session file");
   await expect(page.getByText("Message blocks")).toBeVisible();
 });
 
@@ -28,12 +29,12 @@ test("rejects folders that do not hold sessions", async ({ page }) => {
 
   await pathInput.fill(E2E_ROOT);
   await page.getByRole("button", { name: "Add folder" }).click();
-  await expect(alert).toContainText("No .jsonl session files");
+  await expect(alert).toContainText("No Claude Code or Codex session logs");
 
   await pathInput.fill(path.join(E2E_LOGS, "projects"));
   await page.getByRole("button", { name: "Add folder" }).click();
   await expect(alert).toContainText("already added");
-  await expect(page.getByTestId("source")).toHaveCount(3);
+  await expect(page.getByTestId("source")).toHaveCount(4);
 });
 
 test("adds, pauses, resumes and removes a folder", async ({ page }) => {
@@ -53,7 +54,7 @@ test("adds, pauses, resumes and removes a folder", async ({ page }) => {
   await expect(extra).toContainText("Projects folder");
 
   await extra.getByRole("button", { name: "Remove Extra" }).click();
-  await expect(page.getByTestId("source")).toHaveCount(3);
+  await expect(page.getByTestId("source")).toHaveCount(4);
   // Indexed sessions stay: the index is the backup.
   await expect(page.getByRole("list", { name: "Projects" }).getByRole("link", { name: /extra/ })).toBeVisible();
 });

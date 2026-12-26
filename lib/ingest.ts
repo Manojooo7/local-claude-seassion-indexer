@@ -4,6 +4,8 @@ import crypto from "node:crypto";
 import { db, getMeta, setMeta } from "./db";
 import { readConfig, detectSource, type Source } from "./config";
 import { parseLine, type ParsedLine, type Usage } from "./parser";
+import { codexSessionId, isCodexLog, parseCodexLine } from "./codex-parser";
+import type { AgentId } from "./agents";
 
 export type IngestResult = {
   sources: number;
@@ -89,15 +91,24 @@ async function runIngest(): Promise<IngestResult> {
         continue;
       }
       const jobs: FileJob[] = [];
-      for (const e of entries) {
-        if (e.isFile() && e.name.endsWith(".jsonl")) {
-          // The file name is the session id; the file is the session.
-          jobs.push({ file: path.join(dir, e.name), sessionId: path.basename(e.name, ".jsonl"), subagent: false });
-        } else if (e.isDirectory()) {
-          // Subagent logs live next to the session: <sessionId>/subagents/*.jsonl
-          // (also accept .jsonl directly in <sessionId>/). They belong to that session.
-          for (const f of subagentFiles(path.join(dir, e.name))) {
-            jobs.push({ file: f, sessionId: e.name, subagent: true });
+      if (found.agent === "codex") {
+        // One rollout file per session, named rollout-<time>-<session id>.jsonl. A Codex
+        // subagent writes a rollout of its own, so it is listed as a session of its own.
+        for (const e of entries) {
+          const sessionId = e.isFile() && isCodexLog(e.name) ? codexSessionId(e.name) : undefined;
+          if (sessionId) jobs.push({ file: path.join(dir, e.name), sessionId, subagent: false, agent: "codex" });
+        }
+      } else {
+        for (const e of entries) {
+          if (e.isFile() && e.name.endsWith(".jsonl")) {
+            // The file name is the session id; the file is the session.
+            jobs.push({ file: path.join(dir, e.name), sessionId: path.basename(e.name, ".jsonl"), subagent: false, agent: "claude" });
+          } else if (e.isDirectory()) {
+            // Subagent logs live next to the session: <sessionId>/subagents/*.jsonl
+            // (also accept .jsonl directly in <sessionId>/). They belong to that session.
+            for (const f of subagentFiles(path.join(dir, e.name))) {
+              jobs.push({ file: f, sessionId: e.name, subagent: true, agent: "claude" });
+            }
           }
         }
       }
@@ -121,7 +132,7 @@ async function runIngest(): Promise<IngestResult> {
   return result;
 }
 
-type FileJob = { file: string; sessionId: string; subagent: boolean };
+type FileJob = { file: string; sessionId: string; subagent: boolean; agent: AgentId };
 
 function subagentFiles(sessionDir: string): string[] {
   const out: string[] = [];
@@ -160,7 +171,8 @@ async function ingestFile(src: Source, job: FileJob, projectDir: string, result:
   }
 
   result.filesRead++;
-  const ctx = new SessionWriter(sessionId, projectDir, job.subagent);
+  const ctx = new SessionWriter(sessionId, projectDir, job.subagent, job.agent);
+  const parse = job.agent === "codex" ? (l: string) => parseCodexLine(l, sessionId) : parseLine;
   const saveFile = conn.prepare(
     `INSERT INTO files(path, source_id, session_id, size, mtime_ms, byte_offset, bad_lines)
      VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -181,7 +193,7 @@ async function ingestFile(src: Source, job: FileJob, projectDir: string, result:
       for (const line of lines) {
         if (!line.trim()) continue;
         read++;
-        const p = parseLine(line);
+        const p = parse(line);
         if (p) ctx.write(p);
         else badHere++;
       }
@@ -220,7 +232,7 @@ async function ingestFile(src: Source, job: FileJob, projectDir: string, result:
     // Last line without a trailing newline: keep it only if it is complete JSON,
     // otherwise Claude Code is probably still writing it and we pick it up next time.
     const last = Buffer.concat(tail).toString("utf8");
-    if (last.trim() && parseLine(last)) commit([last], st.size, mtime);
+    if (last.trim() && parse(last)) commit([last], st.size, mtime);
     else saveFile.run(file, src.id, sessionId, st.size, mtime, offset, bad);
   } finally {
     fs.closeSync(fd);
@@ -233,8 +245,15 @@ async function ingestFile(src: Source, job: FileJob, projectDir: string, result:
 class SessionWriter {
   used = false;
   private ensured = false;
+  /** The model of the current turn, for Codex token counts, which don't name it. */
+  private model: string | null = null;
   /** `subagent`: lines come from a subagent log, so they are always side-chain messages. */
-  constructor(private sessionId: string, private folder: string, private subagent = false) {}
+  constructor(
+    private sessionId: string,
+    private folder: string,
+    private subagent = false,
+    private agent: AgentId = "claude"
+  ) {}
 
   write(p: ParsedLine) {
     const conn = db();
@@ -253,6 +272,7 @@ class SessionWriter {
       return;
     }
     if (p.type === "context") {
+      if (p.model) this.model = p.model;
       this.ensure(p.cwd, p.gitBranch);
       return;
     }
@@ -308,7 +328,7 @@ class SessionWriter {
       .run(
         this.sessionId,
         u.messageId,
-        u.model,
+        u.model ?? this.model,
         ts,
         isSidechain || this.subagent ? 1 : 0,
         u.input,
@@ -352,8 +372,8 @@ class SessionWriter {
       conn.prepare("UPDATE sessions SET project_id = ? WHERE id = ?").run(projectId, this.sessionId);
     } else {
       conn
-        .prepare("INSERT INTO sessions(id, project_id, git_branch) VALUES (?, ?, ?)")
-        .run(this.sessionId, projectId, branch ?? null);
+        .prepare("INSERT INTO sessions(id, project_id, git_branch, agent) VALUES (?, ?, ?, ?)")
+        .run(this.sessionId, projectId, branch ?? null, this.agent);
     }
     this.ensured = true;
   }

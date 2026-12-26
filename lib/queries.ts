@@ -3,6 +3,7 @@ import { db, getMeta } from "./db";
 import type { OutlineRow } from "./turns";
 import type { ExportRow } from "./export";
 import { marksFor } from "./marks";
+import { PATCH_TOOL } from "./file-path";
 
 export type ProjectRow = { id: string; cwd: string; name: string; last_activity: number | null; sessions: number };
 export type SessionRow = {
@@ -16,11 +17,13 @@ export type SessionRow = {
   ended_at: number | null;
   message_count: number;
   prompt_count: number;
+  /** The tool that wrote the log: claude | codex. */
+  agent: string;
 };
 /** A session in a list, with the star, tags and note marker the user added. */
 export type ListedSession = SessionRow & { starred: boolean; hasNote: boolean; tags: string[] };
 const SESSION_COLS = `s.id, s.project_id, p.name AS project_name, p.cwd AS project_cwd, s.title, s.git_branch,
-  s.started_at, s.ended_at, s.message_count, s.prompt_count`;
+  s.started_at, s.ended_at, s.message_count, s.prompt_count, s.agent`;
 
 export function listProjects(): ProjectRow[] {
   return db()
@@ -108,6 +111,8 @@ export const FILE_TOOLS = ["Edit", "MultiEdit", "Write", "NotebookEdit"] as cons
 /** What a search, or a list of sessions, can be narrowed to. Every filter is optional. */
 export type SessionFilter = {
   projectId?: string;
+  /** Sessions written by this tool: claude | codex. */
+  agent?: string;
   /** Sessions that called this tool at least once, subagents included. */
   tool?: string;
   /** Sessions that changed a file whose path contains this text (case-insensitive). */
@@ -119,7 +124,7 @@ export type SessionFilter = {
 };
 
 export function hasFilter(f: SessionFilter): boolean {
-  return Boolean(f.projectId || f.tool || f.file?.trim() || f.starred || f.tag || f.since);
+  return Boolean(f.projectId || f.agent || f.tool || f.file?.trim() || f.starred || f.tag || f.since);
 }
 
 const likeContains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
@@ -132,6 +137,10 @@ function filterSql(f: SessionFilter): { where: string[]; args: (string | number)
     where.push("s.project_id = ?");
     args.push(f.projectId);
   }
+  if (f.agent) {
+    where.push("s.agent = ?");
+    args.push(f.agent);
+  }
   if (f.tool) {
     where.push("EXISTS (SELECT 1 FROM messages tm WHERE tm.tool_name = ? AND tm.session_id = s.id)");
     args.push(f.tool);
@@ -139,14 +148,18 @@ function filterSql(f: SessionFilter): { where: string[]; args: (string | number)
   const file = f.file?.trim();
   if (file) {
     // A tool input cut at the block size limit is no longer valid JSON: match its raw text then.
+    // Codex's apply_patch input is the patch: match the paths in its file headers.
     where.push(
-      `EXISTS (SELECT 1 FROM messages fm
+      `(EXISTS (SELECT 1 FROM messages fm
          WHERE fm.tool_name IN (${FILE_TOOLS.map(() => "?").join(",")}) AND fm.session_id = s.id
            AND (CASE WHEN json_valid(fm.text)
                   THEN coalesce(json_extract(fm.text, '$.file_path'), json_extract(fm.text, '$.notebook_path'), '')
-                  ELSE fm.text END) LIKE ? ESCAPE '\\')`
+                  ELSE fm.text END) LIKE ? ESCAPE '\\')
+        OR EXISTS (SELECT 1 FROM messages pm, json_each(patch_files(pm.text)) pf
+         WHERE pm.tool_name = '${PATCH_TOOL}' AND pm.kind = 'tool_use' AND pm.session_id = s.id
+           AND resolve_in((SELECT cwd FROM projects WHERE id = s.project_id), pf.value) LIKE ? ESCAPE '\\'))`
     );
-    args.push(...FILE_TOOLS, likeContains(file));
+    args.push(...FILE_TOOLS, likeContains(file), likeContains(file));
   }
   if (f.starred) where.push("EXISTS (SELECT 1 FROM session_marks mk WHERE mk.session_id = s.id AND mk.starred = 1)");
   if (f.tag) {
@@ -164,6 +177,13 @@ export function filteredSessions(f: SessionFilter, limit = 200): ListedSession[]
     args.push(f.since);
   }
   return recentSessions(limit, undefined, { where, args });
+}
+
+/** How many sessions each coding tool wrote, most first. */
+export function agentCounts(): { agent: string; sessions: number }[] {
+  return db()
+    .prepare("SELECT agent, COUNT(*) AS sessions FROM sessions GROUP BY agent ORDER BY sessions DESC, agent")
+    .all() as { agent: string; sessions: number }[];
 }
 
 /** Every tool name that appears in a tool call, most used first. */
@@ -244,7 +264,7 @@ export function handoffRows(id: string): HandoffRow[] {
     .prepare(
       `SELECT kind, text, tool_name, ts FROM messages
        WHERE session_id = ? AND is_sidechain = 0
-         AND (kind IN ('prompt','text') OR (kind = 'tool_use' AND tool_name IN ('Edit','MultiEdit','Write','NotebookEdit')))
+         AND (kind IN ('prompt','text') OR (kind = 'tool_use' AND tool_name IN ('Edit','MultiEdit','Write','NotebookEdit','${PATCH_TOOL}')))
        ORDER BY ts, rowid`
     )
     .all(id) as HandoffRow[];
