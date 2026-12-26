@@ -1,5 +1,6 @@
 import { redact } from "./redact";
-import { toolFilePath } from "./file-path";
+import { PATCH_TOOL, patchFiles, toolFilePath } from "./file-path";
+import { AGENTS, agentOf } from "./agents";
 import { projectFolder } from "./resume";
 
 /**
@@ -17,6 +18,8 @@ export type HandoffSession = {
   git_branch: string | null;
   started_at: number | null;
   ended_at: number | null;
+  /** The tool that wrote the session; Claude Code if left out. */
+  agent?: string;
 };
 export type HandoffInput = { kind: string; text: string; tool_name: string | null };
 
@@ -46,13 +49,15 @@ export function buildHandoff(session: HandoffSession, rows: HandoffInput[]): str
   const lastReply = [...rows].reverse().find((r) => r.kind === "text" && r.text.trim());
   const files: string[] = [];
   for (const r of rows) {
-    const f = r.kind === "tool_use" ? changedFile(r.text) : undefined;
-    if (f && !files.includes(f)) files.push(f);
+    if (r.kind !== "tool_use") continue;
+    const changed = r.tool_name === PATCH_TOOL ? patchFiles(r.text) : [changedFile(r.text)];
+    for (const f of changed) if (f && !files.includes(f)) files.push(f);
   }
+  const agent = AGENTS[agentOf(session.agent)];
 
   const cwd = projectFolder(session.project_cwd);
   const out: string[] = [
-    `# Handoff from an earlier Claude Code session`,
+    `# Handoff from an earlier ${agent.label} session`,
     "",
     "This note carries over context from an earlier session so we can pick up where it left off. " +
       "Read it, check the current state of the files it mentions, since they may have changed, then wait for my next instruction.",
@@ -90,7 +95,7 @@ export function buildHandoff(session: HandoffSession, rows: HandoffInput[]): str
   }
 
   if (lastReply) {
-    out.push("## Where it ended", "", "Claude's last reply:", "");
+    out.push("## Where it ended", "", `${agent.assistant}'s last reply:`, "");
     out.push(...clip(lastReply.text, LIMITS.replyChars).split("\n").map((l) => (l ? `> ${l}` : ">")));
     out.push("");
   }

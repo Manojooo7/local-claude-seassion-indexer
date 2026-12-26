@@ -16,6 +16,7 @@
     "build": "node scripts/next.mjs build",
     "start": "node scripts/next.mjs start -H 127.0.0.1 -p 3210",
     "ingest": "tsx scripts/ingest.ts",
+    "mcp": "tsx --conditions=react-server scripts/mcp.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

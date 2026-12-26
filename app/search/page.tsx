@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { Clock, FolderClosed, SearchX } from "lucide-react";
-import { search, listProjects, filteredSessions, hasFilter, toolNames, type SessionFilter } from "@/lib/queries";
+import { search, listProjects, filteredSessions, hasFilter, toolNames, agentCounts, type SessionFilter } from "@/lib/queries";
 import { allTags } from "@/lib/marks";
 import { parseSearch, extraFilterCount, type SearchParams } from "@/lib/search-params";
 import { plural } from "@/lib/format";
@@ -10,13 +10,14 @@ import { redact } from "@/lib/redact";
 import { when } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { SearchForm } from "@/components/search-form";
+import { AGENTS, agentOf } from "@/lib/agents";
 import { Snippet } from "@/components/snippet";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 
 const KIND: Record<string, string> = {
   prompt: "Your prompt",
-  text: "Claude",
+  text: "Claude", // or the session's own tool, see below
   thinking: "Thinking",
   tool_use: "Tool call",
   tool_result: "Tool output",
@@ -28,6 +29,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const { q: query, includeTools } = current;
   const filter: SessionFilter = {
     projectId: current.projectId || undefined,
+    agent: current.agent || undefined,
     tool: current.tool || undefined,
     file: current.file || undefined,
     since: current.sinceMs,
@@ -57,6 +59,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
         activeFilters={extra}
         projects={projects}
         tools={toolNames()}
+        agents={agentCounts()}
         tags={allTags().map((t) => t.tag)}
       />
 
@@ -101,7 +104,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             >
               <div className="flex items-start justify-between gap-3">
                 <span className="text-sm font-medium">{h.title || "Untitled session"}</span>
-                <Badge variant="secondary">{KIND[h.kind] ?? h.kind}</Badge>
+                <Badge variant="secondary">{h.kind === "text" ? AGENTS[agentOf(h.agent)].assistant : (KIND[h.kind] ?? h.kind)}</Badge>
               </div>
               <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5">

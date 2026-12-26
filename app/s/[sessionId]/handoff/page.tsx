@@ -27,7 +27,7 @@ export default async function HandoffPage({ params }: { params: Promise<{ sessio
         title="Start fresh with a handoff note"
         description={
           <>
-            Paste this as the first message of a new Claude Code session. It sums up what you asked, which files changed
+            Paste this as the first message of a new Claude Code or Codex session. It sums up what you asked, which files changed
             and where the session ended, without reloading every message. It works even when the original log is gone.
           </>
         }

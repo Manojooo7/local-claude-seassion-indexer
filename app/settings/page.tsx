@@ -10,6 +10,8 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { PageHeader } from "@/components/page-header";
 import { AddSourceForm } from "@/components/add-source-form";
 import { RescanButton } from "@/components/rescan-button";
+import { CopyButton } from "@/components/copy-button";
+import { mcpAddCommand } from "@/lib/mcp-setup";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -20,6 +22,7 @@ import { Separator } from "@/components/ui/separator";
 const KIND_LABEL = {
   "projects-root": "Projects folder",
   "project-folder": "Single project",
+  "codex-sessions": "Codex sessions",
   empty: "No sessions found",
   missing: "Folder not found",
   "not-a-folder": "Not a folder",
@@ -47,9 +50,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <CardHeader>
           <CardTitle>Session folders</CardTitle>
           <CardDescription>
-            Folders that hold Claude Code session logs: a projects folder like{" "}
-            <code className="font-mono text-xs">~/.claude/projects</code>, one project inside it, or a backup from another
-            computer. A session found in two folders is stored once.
+            Folders that hold session logs: Claude Code&apos;s projects folder{" "}
+            <code className="font-mono text-xs">~/.claude/projects</code> or one project inside it, Codex&apos;s{" "}
+            <code className="font-mono text-xs">~/.codex/sessions</code>, or a backup of either from another computer. The
+            app tells which tool wrote a folder&apos;s logs. A session found in two folders is stored once.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -59,7 +63,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <ul className="divide-y rounded-md border" aria-label="Session folders">
               {cfg.sources.map((src) => {
                 const d = detectSource(src.path);
-                const ok = d.kind === "projects-root" || d.kind === "project-folder";
+                const ok = d.kind === "projects-root" || d.kind === "project-folder" || d.kind === "codex-sessions";
                 const Status = !src.enabled ? CirclePause : ok ? CircleCheck : CircleAlert;
                 return (
                   <li key={src.id} className="flex items-center gap-3 p-3" data-testid="source">
@@ -110,7 +114,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <CardFooter>
           <p className="text-xs text-muted-foreground">
             Pausing or removing a folder stops scanning it. Sessions already indexed stay searchable, because the index is
-            your backup once Claude Code cleans up old logs. To clear a removed folder&apos;s sessions, use Forget under
+            your backup once Claude Code or Codex cleans up old logs. To clear a removed folder&apos;s sessions, use Forget under
             Removed folders.
           </p>
         </CardFooter>
@@ -246,6 +250,42 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </Button>
           </CardFooter>
         </form>
+      </Card>
+
+      <Card id="mcp">
+        <CardHeader>
+          <CardTitle>Let Claude search your history</CardTitle>
+          <CardDescription>
+            Add Sessiondex to Claude Code as a local MCP server, and Claude can look up earlier sessions while it works: how a
+            bug was fixed, why a choice was made, a command that worked. It reads this index and never changes it. Secrets are
+            always masked in what it returns, but whatever Claude reads becomes part of that conversation.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {(
+            [
+              ["claude", "Claude Code"],
+              ["codex", "Codex"],
+            ] as const
+          ).map(([tool, label]) => {
+            const cmd = mcpAddCommand(tool, process.cwd());
+            return (
+              <div key={tool} className="space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-medium">{label}</p>
+                  <CopyButton text={cmd} label="Copy command" />
+                </div>
+                <pre className="overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs leading-5" data-testid={`mcp-${tool}`}>
+                  {cmd}
+                </pre>
+              </div>
+            );
+          })}
+          <p className="text-sm text-muted-foreground">
+            Run the command once in a terminal, then start a new session. Results are as fresh as the last scan, so keep
+            Sessiondex running or rescan now and then. To remove it: <code className="font-mono text-xs">claude mcp remove sessiondex</code>.
+          </p>
+        </CardContent>
       </Card>
 
       <Card>

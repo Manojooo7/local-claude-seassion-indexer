@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { agentLabel } from "@/lib/agents";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SINCE_OPTIONS, type ParsedSearch } from "@/lib/search-params";
 
@@ -18,12 +19,15 @@ export function SearchForm({
   activeFilters,
   projects,
   tools,
+  agents = [],
   tags,
 }: {
   current: ParsedSearch;
   activeFilters: number;
   projects: { id: string; name: string }[];
   tools: { name: string; calls: number }[];
+  /** Sessions per coding tool. The filter shows only when sessions come from more than one. */
+  agents?: { agent: string; sessions: number }[];
   tags: string[];
 }) {
   const clear = new URLSearchParams();
@@ -81,6 +85,29 @@ export function SearchForm({
           )}
         </summary>
         <div className="grid gap-3 border-t px-3 py-3 sm:grid-cols-2">
+          {(agents.length > 1 || current.agent) && (
+            <div className="space-y-1.5">
+              <Label htmlFor="filter-app" className="text-xs text-muted-foreground">
+                Written with
+              </Label>
+              <Select name="app" defaultValue={current.agent || "any"}>
+                <SelectTrigger id="filter-app" className="w-full" aria-label="Written with">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="any">Any coding tool</SelectItem>
+                  {current.agent && !agents.some((a) => a.agent === current.agent) && (
+                    <SelectItem value={current.agent}>{agentLabel(current.agent)}</SelectItem>
+                  )}
+                  {agents.map((a) => (
+                    <SelectItem key={a.agent} value={a.agent}>
+                      {agentLabel(a.agent)} <span className="text-muted-foreground tabular-nums">{a.sessions}</span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="filter-tool" className="text-xs text-muted-foreground">
               Tool used

@@ -36,15 +36,26 @@ only what changed, so they take milliseconds.
 
 ## Folders
 
-Open **Settings** to see your folders and add more. You can add three kinds:
+Open **Settings** to see your folders and add more. You can add four kinds:
 
 | Kind | What it looks like | Example |
 |---|---|---|
 | Projects folder | Subfolders, each holding `.jsonl` files | `~/.claude/projects` |
 | Single project | `.jsonl` files directly inside | `~/.claude/projects/-Users-me-code-api` |
-| Backup | Either of the above, copied from somewhere else | `/Volumes/USB/claude-backup` |
+| Codex sessions | `rollout-<time>-<id>.jsonl` files, in this folder or up to four levels down | `~/.codex/sessions` |
+| Backup | Any of the above, copied from somewhere else | `/Volumes/USB/claude-backup` |
 
-The app works out which kind a folder is. If a folder has no session files, or
+The app works out which kind a folder is, and which tool wrote it: Claude Code or
+the Codex CLI. Both folders are added on first start when they exist, and Codex's
+(`$CODEX_HOME/sessions` if you set `CODEX_HOME`) is also added later, the first
+time it shows up. Once you remove it, it isn't added again.
+
+Codex sessions look like Claude Code ones, with a *Codex* badge. What Codex adds to
+your turn on its own (its environment details and `AGENTS.md` instructions) is
+shown under **System & subagents**, its reasoning summaries under **Thinking**, and
+its `apply_patch` edits count as file changes in the files view and the file
+filter. Search's **Written with** filter keeps one tool's sessions; it shows once
+you have sessions from both. If a folder has no session files, or
 doesn't exist, it says so and doesn't add it. `~` means your home folder.
 
 - **Label**: a name for the folder, so you can tell them apart in Settings.
@@ -101,6 +112,11 @@ in Claude Code's own folder (`~/.claude/projects`, or `$CLAUDE_CONFIG_DIR/projec
 the command uses the session ID. If it only exists in another folder you added,
 such as a backup, the command passes the log's full path, which `--resume` also
 accepts. If Claude Code has deleted the log, only the handoff note is offered.
+
+For a Codex session the commands are `codex resume <session id>` and
+`codex fork <session id>`. Codex looks sessions up by ID in its own folder
+(`~/.codex/sessions`), so resuming works only while the log is there; a session
+known only from a backup offers the handoff note.
 
 Which terminal opens:
 
@@ -168,6 +184,43 @@ Type in the search box on any page, or on a project page to search that project.
 Results are ranked by relevance, up to 100. Click one to open the session at that
 exact message, highlighted. If the match is inside a collapsed tool call, or in a
 subagent, it opens that for you.
+
+## Let Claude search your history
+
+Sessiondex can also run as a local [MCP](https://modelcontextprotocol.io) server, so
+Claude Code can look up your earlier sessions while it works: how a bug was fixed
+last month, why a library was chosen, a command that worked. Add it once:
+
+```bash
+claude mcp add --scope user sessiondex -- npm --prefix /path/to/sessiondex run --silent mcp
+```
+
+Use the folder you cloned Sessiondex into. **Settings** shows this command with the
+right folder filled in, and one for Codex (`codex mcp add …`). On Windows it starts
+with `cmd /c npm`. Then start a new Claude Code session and ask, for example, "How did
+we fix the Stripe webhook timeout last time?" Claude sees these tools:
+
+| Tool | What it does |
+|---|---|
+| `search_history` | Full-text search, with the same filters as the search page: project, tool used, file changed, recent days, starred, tag |
+| `list_sessions` | Recent sessions, with the same filters |
+| `read_session` | One session: a short summary, or the whole conversation in parts |
+| `list_projects` | Your project folders and how many sessions each has |
+| `file_history` | The sessions that read or changed a file |
+
+Good to know:
+
+- **It reads the index, nothing else.** It never changes the index or your logs, and
+  doesn't scan. Results are as fresh as the app's last scan, so keep Sessiondex
+  running (it rescans every few minutes) or run `npm run ingest` now and then.
+- **Secrets are always masked** in what it returns, whatever **Hide secrets** is set
+  to, because the answers go into a Claude conversation. Masking catches common
+  formats, not every secret, and everything else Claude reads (your prompts, code
+  and command output) becomes part of that conversation, like anything else you
+  show Claude.
+- **Only Claude Code on this computer can use it.** It talks over the standard input
+  and output of the process Claude Code starts; it opens no network port.
+- To remove it: `claude mcp remove sessiondex`.
 
 ## Settings
 

@@ -28,7 +28,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         <SessionList sessions={sessions} />
       ) : (
         <EmptyState icon={FolderSearch} title="No sessions yet">
-          <p>Add the folder that holds your Claude Code logs, usually ~/.claude/projects.</p>
+          <p>Add the folder that holds your Claude Code logs, usually ~/.claude/projects, or Codex&apos;s, ~/.codex/sessions.</p>
           <Button asChild size="sm" className="mt-4">
             <Link href="/settings">Open settings</Link>
           </Button>
