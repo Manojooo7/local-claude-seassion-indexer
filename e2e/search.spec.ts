@@ -62,3 +62,40 @@ test("prefix search with *", async ({ page }) => {
   // zebra19 and zebra190–199
   await expect(page.getByRole("status")).toHaveText("11 matches");
 });
+
+test("filters by tool used and by file changed", async ({ page }) => {
+  await page.goto("/search?q=checkout");
+  const results = page.getByTestId("search-results").getByRole("listitem");
+  await expect(results.filter({ hasText: "Checkout styles" }).first()).toBeVisible();
+
+  const filters = page.getByTestId("search-filters");
+  await expect(filters).not.toHaveAttribute("open", "");
+  await filters.getByText("Filters").click();
+  await page.getByRole("combobox", { name: "Tool used" }).click();
+  await page.getByRole("option", { name: /^Edit/ }).click();
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page).toHaveURL(/tool=Edit/);
+  await expect(results).not.toHaveCount(0);
+  for (const r of await results.all()) await expect(r).toContainText("Checkout styles");
+  await expect(filters).toHaveAttribute("open", "");
+
+  await page.getByRole("link", { name: "Clear filters" }).click();
+  await expect(page).toHaveURL(/\/search\?q=checkout$/);
+  await expect(filters).not.toHaveAttribute("open", "");
+  await filters.getByText("Filters").click();
+  await page.getByRole("textbox", { name: "File changed" }).fill("webhooks/stripe");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByText("No matches for “checkout”")).toBeVisible();
+  await expect(page.getByText("turn a filter off")).toBeVisible();
+});
+
+test("filters with no words list the matching sessions", async ({ page }) => {
+  await page.goto("/search?file=checkout.css");
+  await expect(page.getByRole("status")).toHaveText("1 session matching the filters");
+  const list = page.getByTestId("session-list").getByRole("link");
+  await expect(list).toHaveCount(1);
+  await expect(list).toContainText("Checkout styles");
+
+  await page.goto("/search?tool=Bash");
+  await expect(page.getByTestId("session-list").getByRole("link")).toContainText(["Stripe webhook handler"]);
+});

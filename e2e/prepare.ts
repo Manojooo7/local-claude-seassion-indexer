@@ -2,7 +2,7 @@
 // config.json and indexes everything before the server starts.
 import fs from "node:fs";
 import path from "node:path";
-import { E2E_ROOT, E2E_HOME, E2E_LOGS, BIG, EXTRA, DOOMED, GONE } from "./paths";
+import { E2E_ROOT, E2E_HOME, E2E_LOGS, BIG, EXTRA, DOOMED, GONE, EDITS } from "./paths";
 
 process.env.SESSIONDEX_HOME = E2E_HOME;
 
@@ -48,6 +48,20 @@ fs.writeFileSync(
   [
     line(GONE, "/Users/demo/gone", "user", "g1", "2026-10-01T08:00:00Z", "Write the release notes"),
     line(GONE, "/Users/demo/gone", "assistant", "g2", "2026-10-01T08:00:10Z", [{ type: "text", text: "Drafted them in NOTES.md." }]),
+  ].join("\n") + "\n"
+);
+
+// A session that edits files, for the tool-used and file-changed search filters.
+fs.mkdirSync(path.join(E2E_LOGS, "big", "-Users-demo-shop"), { recursive: true });
+fs.writeFileSync(
+  path.join(E2E_LOGS, "big", "-Users-demo-shop", `${EDITS}.jsonl`),
+  [
+    line(EDITS, "/Users/demo/shop", "user", "e1", "2026-10-15T08:00:00Z", "Tidy the checkout styles"),
+    line(EDITS, "/Users/demo/shop", "assistant", "e2", "2026-10-15T08:00:10Z", [
+      { type: "text", text: "Tidied the checkout styles." },
+      { type: "tool_use", id: "toolu_e1", name: "Edit", input: { file_path: "/Users/demo/shop/src/checkout.css", old_string: "a", new_string: "b" } },
+    ]),
+    JSON.stringify({ type: "ai-title", aiTitle: "Checkout styles", sessionId: EDITS }),
   ].join("\n") + "\n"
 );
 

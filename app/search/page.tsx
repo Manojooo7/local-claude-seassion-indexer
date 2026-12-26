@@ -1,6 +1,10 @@
 import { connection } from "next/server";
 import { Clock, FolderClosed, SearchX } from "lucide-react";
-import { search, listProjects } from "@/lib/queries";
+import { search, listProjects, filteredSessions, hasFilter, toolNames, type SessionFilter } from "@/lib/queries";
+import { allTags } from "@/lib/marks";
+import { parseSearch, extraFilterCount, type SearchParams } from "@/lib/search-params";
+import { plural } from "@/lib/format";
+import { SessionList } from "@/components/session-list";
 import { readConfig } from "@/lib/config";
 import { redact } from "@/lib/redact";
 import { when } from "@/lib/format";
@@ -18,15 +22,22 @@ const KIND: Record<string, string> = {
   tool_result: "Tool output",
 };
 
-type Search = { q?: string; project?: string; tools?: string };
-
-export default async function SearchPage({ searchParams }: { searchParams: Promise<Search> }) {
+export default async function SearchPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   await connection();
-  const { q = "", project = "", tools } = await searchParams;
-  const projectId = project && project !== "all" ? project : "";
-  const includeTools = tools === "1";
-  const query = q.trim();
-  const hits = query ? search(query, { projectId: projectId || undefined, includeTools }) : [];
+  const current = parseSearch(await searchParams);
+  const { q: query, includeTools } = current;
+  const filter: SessionFilter = {
+    projectId: current.projectId || undefined,
+    tool: current.tool || undefined,
+    file: current.file || undefined,
+    since: current.sinceMs,
+    starred: current.starred,
+    tag: current.tag || undefined,
+  };
+  const extra = extraFilterCount(current);
+  const hits = query ? search(query, { ...filter, includeTools }) : [];
+  // With no words but a filter on, list the sessions that match the filters.
+  const sessions = !query && hasFilter(filter) ? filteredSessions(filter) : null;
   const projects = listProjects().map(({ id, name }) => ({ id, name }));
   const clean = readConfig().redactSecrets ? redact : (t: string) => t;
 
@@ -41,7 +52,28 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </>
         }
       />
-      <SearchForm q={q} project={projectId} includeTools={includeTools} projects={projects} />
+      <SearchForm
+        current={current}
+        activeFilters={extra}
+        projects={projects}
+        tools={toolNames()}
+        tags={allTags().map((t) => t.tag)}
+      />
+
+      {sessions && (
+        <>
+          <p className="text-sm text-muted-foreground" role="status">
+            {sessions.length === 200 ? "The 200 most recent sessions" : plural(sessions.length, "session")} matching the filters
+          </p>
+          {sessions.length ? (
+            <SessionList sessions={sessions} />
+          ) : (
+            <EmptyState icon={SearchX} title="No sessions match these filters">
+              Try a shorter part of the path, or turn a filter off.
+            </EmptyState>
+          )}
+        </>
+      )}
 
       {query && hits.length > 0 && (
         <p className="text-sm text-muted-foreground" role="status">
@@ -50,7 +82,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       )}
       {query && hits.length === 0 && (
         <EmptyState icon={SearchX} title={`No matches for “${query}”`}>
-          {includeTools ? "Try fewer or shorter words." : "Try fewer words, or turn on tool output."}
+          {extra > 0
+            ? "Try fewer words, or turn a filter off."
+            : includeTools
+              ? "Try fewer or shorter words."
+              : "Try fewer words, or turn on tool output."}
         </EmptyState>
       )}
 
