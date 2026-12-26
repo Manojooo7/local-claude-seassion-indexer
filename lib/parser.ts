@@ -13,6 +13,17 @@ export type Block = {
   isError?: boolean;
 };
 
+/** Tokens one API response used, as Claude Code logs them on its assistant lines. */
+export type Usage = {
+  /** The response's message id; Claude Code writes one line per content block, each repeating it. */
+  messageId: string;
+  model: string | null;
+  input: number;
+  output: number;
+  cacheWrite: number;
+  cacheRead: number;
+};
+
 export type ParsedLine =
   | {
       type: "message";
@@ -25,7 +36,9 @@ export type ParsedLine =
       gitBranch?: string;
       isSidechain: boolean;
       blocks: Block[];
+      usage?: Usage;
     }
+  | { type: "usage"; sessionId: string; ts: number | null; isSidechain: boolean; usage: Usage }
   | { type: "title"; sessionId: string; title: string }
   | { type: "summary"; sessionId?: string; summary: string; leafUuid?: string }
   | { type: "context"; sessionId: string; cwd?: string; gitBranch?: string; ts: number | null }
@@ -49,6 +62,23 @@ function parseTs(v: unknown): number | null {
 }
 
 /** Things Claude Code injects into the user turn that the person did not type. */
+const tokens = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+
+/** The token usage on an assistant line, or undefined when it has none (or only zeros). */
+function readUsage(d: Json, msg: Json, uuid: string): Usage | undefined {
+  const u = msg.usage;
+  if (!isObj(u)) return undefined;
+  const usage: Usage = {
+    messageId: str(msg.id) ?? str(d.requestId) ?? uuid,
+    model: str(msg.model) ?? null,
+    input: tokens(u.input_tokens),
+    output: tokens(u.output_tokens),
+    cacheWrite: tokens(u.cache_creation_input_tokens),
+    cacheRead: tokens(u.cache_read_input_tokens),
+  };
+  return usage.input || usage.output || usage.cacheWrite || usage.cacheRead ? usage : undefined;
+}
+
 function looksInjected(text: string): boolean {
   const t = text.trimStart();
   return (
@@ -178,8 +208,12 @@ export function parseLine(line: string): ParsedLine | null {
     });
   }
 
-  if (!blocks.length) return { type: "skip" };
-  return { ...base, blocks };
+  const usage = type === "assistant" ? readUsage(d, msg, uuid) : undefined;
+  if (!blocks.length) {
+    // Nothing to show, but the tokens it used still count.
+    return usage ? { type: "usage", sessionId, ts: base.ts, isSidechain: base.isSidechain, usage } : { type: "skip" };
+  }
+  return usage ? { ...base, blocks, usage } : { ...base, blocks };
 }
 
 /** A one-line label for a tool call, e.g. "Bash · npm test". */

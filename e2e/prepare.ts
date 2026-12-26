@@ -11,8 +11,8 @@ fs.mkdirSync(E2E_HOME, { recursive: true });
 fs.cpSync(path.resolve("fixtures/projects"), path.join(E2E_LOGS, "projects"), { recursive: true });
 fs.cpSync(path.resolve("fixtures/backup"), path.join(E2E_LOGS, "backup"), { recursive: true });
 
-const line = (sid: string, cwd: string, role: "user" | "assistant", uuid: string, ts: string, content: unknown) =>
-  JSON.stringify({ type: role, uuid, sessionId: sid, timestamp: ts, cwd, message: { role, content } });
+const line = (sid: string, cwd: string, role: "user" | "assistant", uuid: string, ts: string, content: unknown, msg = {}) =>
+  JSON.stringify({ type: role, uuid, sessionId: sid, timestamp: ts, cwd, message: { role, content, ...msg } });
 
 // 400 turns, so the session page needs three pages.
 const big: string[] = [];
@@ -61,7 +61,12 @@ fs.writeFileSync(
       { type: "text", text: "Tidied the checkout styles." },
       { type: "tool_use", id: "toolu_e1", name: "Edit", input: { file_path: "/Users/demo/shop/src/checkout.css", old_string: "a", new_string: "b" } },
       { type: "tool_use", id: "toolu_e2", name: "Read", input: { file_path: "/Users/demo/shop/src/cart.ts" } },
-    ]),
+    ], {
+      // Token usage, for the stats page.
+      id: "msg_e2",
+      model: "claude-opus-5-5",
+      usage: { input_tokens: 1200, output_tokens: 300, cache_creation_input_tokens: 4000, cache_read_input_tokens: 20000 },
+    }),
     JSON.stringify({ type: "ai-title", aiTitle: "Checkout styles", sessionId: EDITS }),
   ].join("\n") + "\n"
 );
