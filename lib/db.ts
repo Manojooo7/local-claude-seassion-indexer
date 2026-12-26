@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import { dataHome } from "./config";
+import { toolFilePath } from "./file-path";
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -107,6 +108,10 @@ export function db(): Database.Database {
     fs.mkdirSync(dataHome(), { recursive: true });
     const conn = new Database(path.join(dataHome(), "index.db"));
     conn.exec(SCHEMA);
+    // The file a tool input names, for inputs cut at the block limit that json_extract can't read.
+    conn.function("tool_file_path", { deterministic: true }, (t: unknown) =>
+      typeof t === "string" ? (toolFilePath(t) ?? null) : null
+    );
     g.__sessiondexDb = conn;
   }
   return g.__sessiondexDb;
