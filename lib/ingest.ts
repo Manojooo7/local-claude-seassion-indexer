@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { db, setMeta } from "./db";
+import { db, getMeta, setMeta } from "./db";
 import { readConfig, detectSource, type Source } from "./config";
-import { parseLine, type ParsedLine } from "./parser";
+import { parseLine, type ParsedLine, type Usage } from "./parser";
 
 export type IngestResult = {
   sources: number;
@@ -40,8 +40,26 @@ export async function ingestIdle(): Promise<void> {
   while (g.__ingestRunning) await g.__ingestRunning.catch(() => undefined);
 }
 
+/**
+ * Bumped when the index starts keeping something new from lines it has already read. The next
+ * scan then reads every log again from the start; rows already stored are kept as they are.
+ * 1: token usage per response, for the stats page.
+ */
+export const INDEX_VERSION = 1;
+
+/** Mark every indexed file as unread if the index was built before INDEX_VERSION. */
+function upgradeIndex() {
+  const conn = db();
+  if (Number(getMeta("indexVersion") ?? 0) >= INDEX_VERSION) return;
+  conn.transaction(() => {
+    conn.prepare("UPDATE files SET byte_offset = 0, bad_lines = 0, mtime_ms = ?").run(IN_PROGRESS);
+    setMeta("indexVersion", String(INDEX_VERSION));
+  })();
+}
+
 async function runIngest(): Promise<IngestResult> {
   const started = Date.now();
+  upgradeIndex();
   const cfg = readConfig();
   const result: IngestResult = {
     sources: 0,
@@ -238,6 +256,11 @@ class SessionWriter {
       this.ensure(p.cwd, p.gitBranch);
       return;
     }
+    if (p.type === "usage") {
+      this.ensure();
+      this.saveUsage(p.usage, p.ts, p.isSidechain);
+      return;
+    }
 
     this.ensure(p.cwd, p.gitBranch);
     const ins = conn.prepare(
@@ -262,6 +285,37 @@ class SessionWriter {
         p.ts
       );
     }
+    if (p.usage) this.saveUsage(p.usage, p.ts, p.isSidechain);
+  }
+
+  /**
+   * One row per response. Its lines repeat the same usage, and a line written while the reply
+   * was still streaming can carry lower counts, so the largest value of each count is kept.
+   */
+  private saveUsage(u: Usage, ts: number | null, isSidechain: boolean) {
+    db()
+      .prepare(
+        `INSERT INTO usage(session_id, message_id, model, ts, is_sidechain, input_tokens, output_tokens, cache_write_tokens, cache_read_tokens)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(session_id, message_id) DO UPDATE SET
+           model = COALESCE(usage.model, excluded.model),
+           ts = COALESCE(usage.ts, excluded.ts),
+           input_tokens = MAX(usage.input_tokens, excluded.input_tokens),
+           output_tokens = MAX(usage.output_tokens, excluded.output_tokens),
+           cache_write_tokens = MAX(usage.cache_write_tokens, excluded.cache_write_tokens),
+           cache_read_tokens = MAX(usage.cache_read_tokens, excluded.cache_read_tokens)`
+      )
+      .run(
+        this.sessionId,
+        u.messageId,
+        u.model,
+        ts,
+        isSidechain || this.subagent ? 1 : 0,
+        u.input,
+        u.output,
+        u.cacheWrite,
+        u.cacheRead
+      );
   }
 
   /**
@@ -330,6 +384,7 @@ function refreshStats(sessionIds: string[]) {
     conn.exec(`
       UPDATE projects SET last_activity = (SELECT MAX(ended_at) FROM sessions WHERE project_id = projects.id);
       DELETE FROM sessions WHERE message_count = 0 AND NOT EXISTS (SELECT 1 FROM messages WHERE session_id = sessions.id);
+      DELETE FROM usage WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE id = usage.session_id);
       DELETE FROM projects WHERE NOT EXISTS (SELECT 1 FROM sessions WHERE project_id = projects.id);
     `);
   })();

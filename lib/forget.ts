@@ -37,6 +37,7 @@ export function deleteSession(id: string): boolean {
       )
       .run(id, s.title, s.project_name, Date.now());
     conn.prepare("DELETE FROM messages WHERE session_id = ?").run(id);
+    conn.prepare("DELETE FROM usage WHERE session_id = ?").run(id);
     conn.prepare("DELETE FROM sessions WHERE id = ?").run(id);
     // Forget how far its files were read, so a restore reads them again from the start.
     conn.prepare("DELETE FROM files WHERE session_id = ?").run(id);
@@ -117,10 +118,12 @@ export function forgetSource(sourceId: string): number {
         .all(sourceId) as { id: string }[]
     ).map((r) => r.id);
     const delMessages = conn.prepare("DELETE FROM messages WHERE session_id = ?");
+    const delUsage = conn.prepare("DELETE FROM usage WHERE session_id = ?");
     const delSession = conn.prepare("DELETE FROM sessions WHERE id = ?");
     let removed = 0;
     for (const id of ids) {
       delMessages.run(id);
+      delUsage.run(id);
       removed += delSession.run(id).changes;
     }
     conn.prepare("DELETE FROM files WHERE source_id = ?").run(sourceId);

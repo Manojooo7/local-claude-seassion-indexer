@@ -36,6 +36,9 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
 - **Files**: see every session that read or changed a file, and the files each session
   touched.
 - **Export** a session to a Markdown file to share or keep, with secrets always masked.
+- **Stats**: sessions per day, the tools Claude used most, and token usage (input,
+  output and prompt cache) per day and per model, for any time range or project.
+  After updating, the first scan reads every log once more to pick up token usage.
 - Light, dark or system theme. Works at phone width.
 
 | Search | Settings (dark) |

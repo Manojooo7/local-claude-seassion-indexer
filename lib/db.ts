@@ -71,6 +71,22 @@ CREATE TABLE IF NOT EXISTS files (
   bad_lines   INTEGER NOT NULL DEFAULT 0
 );
 
+-- Tokens per API response, for the stats page. One row per response: Claude Code writes a
+-- line per content block, each repeating the response's message id and usage.
+CREATE TABLE IF NOT EXISTS usage (
+  session_id   TEXT NOT NULL,
+  message_id   TEXT NOT NULL,
+  model        TEXT,
+  ts           INTEGER,
+  is_sidechain INTEGER NOT NULL DEFAULT 0,
+  input_tokens       INTEGER NOT NULL DEFAULT 0,
+  output_tokens      INTEGER NOT NULL DEFAULT 0,
+  cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+  cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (session_id, message_id)
+);
+CREATE INDEX IF NOT EXISTS usage_ts ON usage(ts);
+
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
 -- Sessions the user deleted from the index. Scans skip their logs, so they stay deleted

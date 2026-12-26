@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clock, FileText, FolderClosed, Hash, Search, Settings, Star } from "lucide-react";
+import { BarChart3, Clock, FileText, FolderClosed, Hash, Search, Settings, Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type NavProject = { id: string; name: string; cwd: string; sessions: number };
@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/starred", label: "Starred", icon: Star },
   { href: "/files", label: "Files", icon: FileText },
   { href: "/search", label: "Search", icon: Search },
+  { href: "/stats", label: "Stats", icon: BarChart3 },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
