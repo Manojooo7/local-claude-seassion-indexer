@@ -17,6 +17,9 @@ export type ExportSession = {
   git_branch: string | null;
   started_at: number | null;
   ended_at: number | null;
+  /** The user's tags and note on the session, if any. */
+  tags?: string[];
+  note?: string;
 };
 export type ExportRow = OutlineRow & { text: string };
 export type ExportOptions = TurnOptions & { tools: boolean };
@@ -82,8 +85,12 @@ export function buildExport(session: ExportSession, rows: ExportRow[], opts: Exp
   out.push(
     `- Started: ${utc(session.started_at)}`,
     `- Ended: ${utc(session.ended_at)}`,
-    `- Session ID: \`${session.id}\``,
-    "",
+    `- Session ID: \`${session.id}\``
+  );
+  if (session.tags?.length) out.push(`- Tags: ${session.tags.map((t) => `\`${t}\``).join(", ")}`);
+  out.push("");
+  if (session.note?.trim()) out.push("> **Note**", ">", quote(session.note), "");
+  out.push(
     "_Exported from Sessiondex. Things that look like secrets are masked._",
     ""
   );

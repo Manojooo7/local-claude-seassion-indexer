@@ -33,7 +33,9 @@ import { cn } from "@/lib/utils";
 import { Block } from "@/components/session-blocks";
 import { ContinueMenu } from "@/components/continue-menu";
 import { ConfirmAction } from "@/components/confirm-action";
-import { deleteSession, openInTerminal } from "@/app/actions";
+import { StarButton, SessionNotes } from "@/components/session-marks";
+import { addTags, deleteSession, openInTerminal, removeTag, saveNote, setStar } from "@/app/actions";
+import { allTags, getMarks } from "@/lib/marks";
 import { Button } from "@/components/ui/button";
 
 type Search = { thinking?: string; meta?: string; page?: string; at?: string; block?: string };
@@ -51,6 +53,7 @@ export default async function SessionPage({
   const session = getSession(sessionId);
   if (!session) notFound();
 
+  const marks = getMarks(session.id);
   const clean = readConfig().redactSecrets ? redact : (t: string) => t;
   const outline = sessionOutline(sessionId);
   const resumeTarget = findResumeTarget(session.id, sessionLogFiles(session.id));
@@ -171,7 +174,10 @@ export default async function SessionPage({
           <ChevronRight className="size-3.5" />
           <span>Session</span>
         </nav>
-        <h1 className="mt-2 text-xl font-semibold tracking-tight">{session.title || "Untitled session"}</h1>
+        <div className="mt-2 flex items-start gap-1">
+          <h1 className="text-xl font-semibold tracking-tight">{session.title || "Untitled session"}</h1>
+          <StarButton starred={marks.starred} save={setStar.bind(null, session.id)} />
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
           <span className={meta}>
             <CalendarClock />
@@ -244,6 +250,16 @@ export default async function SessionPage({
         </div>
       </header>
 
+      <div className="pt-4">
+        <SessionNotes
+          tags={marks.tags}
+          note={marks.note}
+          knownTags={allTags().map((t) => t.tag)}
+          addTags={addTags.bind(null, session.id)}
+          removeTag={removeTag.bind(null, session.id)}
+          saveNote={saveNote.bind(null, session.id)}
+        />
+      </div>
       {pager}
       <div className={cn("space-y-4", !pager && "pt-6")}>
         {groupSidechains(view.items).map((g) =>

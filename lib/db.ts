@@ -78,6 +78,23 @@ CREATE TABLE IF NOT EXISTS deleted_sessions (
   project_name TEXT,
   deleted_at   INTEGER NOT NULL
 );
+
+-- What the user adds to a session: a star, tags and a note. Keyed by session ID with no
+-- foreign key, so they outlive a rescan, a delete and restore, or a forgotten folder that
+-- is added back. Queries join them to sessions, so marks of sessions not in the index are
+-- never shown.
+CREATE TABLE IF NOT EXISTS session_marks (
+  session_id TEXT PRIMARY KEY,
+  starred    INTEGER NOT NULL DEFAULT 0,
+  note       TEXT NOT NULL DEFAULT '',
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS session_tags (
+  session_id TEXT NOT NULL,
+  tag        TEXT NOT NULL,
+  PRIMARY KEY (session_id, tag)
+);
+CREATE INDEX IF NOT EXISTS session_tags_tag ON session_tags(tag);
 `;
 
 const g = globalThis as unknown as { __sessiondexDb?: Database.Database };

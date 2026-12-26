@@ -34,7 +34,7 @@ Only `~/.sessiondex/` (or the folder in `SESSIONDEX_HOME`):
 | File | Contents |
 |---|---|
 | `config.json` | The folders you added, their labels, and your two settings |
-| `index.db` (+ `-wal`, `-shm`) | A copy of every message, tool call and tool result it has read, and how far it has read each file |
+| `index.db` (+ `-wal`, `-shm`) | A copy of every message, tool call and tool result it has read, and how far it has read each file; your stars, tags and notes on sessions |
 
 The index stores the text **unchanged**, so it contains whatever the logs
 contain, secrets included. "Hide secrets" masks them on screen but not in the

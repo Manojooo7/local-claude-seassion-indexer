@@ -53,9 +53,10 @@ app/                     Next.js App Router
     handoff/             handoff note to start a fresh session
     export/              Markdown download of the session (route handler)
   search/                full-text search
+  starred/, tags/[tag]/  starred sessions, sessions with one tag
   settings/              folders, preferences, index stats
   actions.ts             server actions: add/pause/remove folder, save settings, rescan,
-                         open a session in a terminal
+                         open a session in a terminal, star/tag/note a session
 components/              app components (session blocks, search form, sidebar…)
 components/ui/           shadcn/ui primitives, owned by this repo
 lib/
@@ -64,6 +65,7 @@ lib/
   parser.ts              one .jsonl line → typed rows
   ingest.ts              scanning and incremental indexing
   queries.ts             read queries and search
+  marks.ts               stars, tags and notes on sessions
   turns.ts               grouping blocks into turns, paging (pure functions)
   redact.ts              secret masking for display
   resume.ts              finding a session's log, resume and fork commands
@@ -174,6 +176,10 @@ erDiagram
   replaced once a real `cwd` appears.
 - **`files`** records how far each log has been read.
 - **`meta`** holds the last scan's result for the Settings page.
+- **`session_marks`** (star, note) and **`session_tags`** hold what the user adds
+  to a session. They are keyed by session ID with no foreign key, so they survive
+  rescans and a delete followed by a restore; every query joins them to `sessions`,
+  so marks of a session that is not indexed are never shown or counted.
 
 ## Indexing
 
