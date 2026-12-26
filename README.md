@@ -39,6 +39,9 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
 - **Files**: see every session that read or changed a file, and the files each session
   touched.
 - **Export** a session to a Markdown file to share or keep, with secrets always masked.
+- **Let Claude search your history**: add Sessiondex to Claude Code (or Codex) as a
+  local MCP server, and Claude can look up earlier sessions while it works. See
+  [the guide](docs/guide.md#let-claude-search-your-history).
 - **Stats**: sessions per day, the tools Claude used most, and token usage (input,
   output and prompt cache) per day and per model, for any time range or project.
   After updating, the first scan reads every log once more to pick up token usage.
@@ -60,9 +63,10 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
   in `~/.sessiondex/` and nowhere else.
 - **It isn't a server for other people.** It answers only requests addressed to
   `localhost`. Don't put it behind a public proxy: it has no login.
-- **It doesn't talk to Claude.** It doesn't call any AI API, doesn't need an API key,
+- **It doesn't talk to Claude.** It doesn't call any AI API and doesn't need an API key.
   When you click **Continue**, it opens a terminal that runs `claude --resume`, and
-  Claude Code takes it from there.
+  Claude Code takes it from there. If you add its MCP server, Claude Code starts it and
+  asks it questions; what it answers becomes part of that Claude conversation.
 - **It doesn't clean your logs.** Secret masking changes only what is shown on screen;
   the index keeps the text exactly as Claude Code wrote it. Treat `index.db` as
   private as `~/.claude` itself.

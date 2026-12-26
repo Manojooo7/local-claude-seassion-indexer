@@ -17,6 +17,16 @@ test("lists the configured folders with their status", async ({ page }) => {
   await expect(page.getByText("Message blocks")).toBeVisible();
 });
 
+test("shows the command that adds the MCP server, with this app's folder", async ({ page }) => {
+  await page.goto("/settings");
+  await expect(page.getByText("Let Claude search your history", { exact: true })).toBeVisible();
+  const cmd = page.getByTestId("mcp-claude");
+  await expect(cmd).toContainText("claude mcp add --scope user sessiondex --");
+  await expect(cmd).toContainText("run --silent mcp");
+  await expect(cmd).toContainText(path.basename(process.cwd()));
+  await expect(page.getByTestId("mcp-codex")).toContainText("codex mcp add sessiondex --");
+});
+
 test("rejects folders that do not hold sessions", async ({ page }) => {
   await page.goto("/settings");
   const pathInput = page.getByRole("textbox", { name: "Folder path" });

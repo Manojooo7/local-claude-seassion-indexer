@@ -72,11 +72,15 @@ lib/
   terminal.ts            opening a terminal that runs claude --resume
   handoff.ts             handoff note (always masked)
   export.ts              Markdown export (always masked)
+  mcp-protocol.ts        a small MCP server over JSON-RPC lines (pure, no dependencies)
+  mcp-tools.ts           the MCP tools: search, list, read a session, file history (always masked)
+  mcp-setup.ts           the `claude mcp add` / `codex mcp add` commands shown in Settings
   format.ts, markers.ts  small helpers
 proxy.ts                 rejects requests not addressed to localhost
 instrumentation.ts       first scan on startup, then the rescan loop
 scripts/next.mjs         runs Next.js with telemetry off
 scripts/ingest.ts        `npm run ingest`: scan from the command line
+scripts/mcp.ts           `npm run mcp`: the MCP server over stdin/stdout
 tests/unit/              Vitest: parser, ingest, redaction, paging, components
 e2e/                     Playwright: the app in a real browser
 fixtures/                sample logs used by tests and the demo
@@ -269,6 +273,8 @@ network, web pages open in the same browser, content inside the logs) is not.
 | Secrets visible while screen sharing | Pattern-based masking at display time | `lib/redact.ts` |
 | A page or log making the app run a command | Opening a terminal takes only a session ID, checked as a UUID and looked up in the index; the server builds the fixed `claude --resume` command itself | `app/actions.ts`, `lib/resume.ts`, `lib/terminal.ts` |
 | Secrets leaving in a handoff note or an export | Both are always masked, whatever the display setting | `lib/handoff.ts`, `lib/export.ts` |
+| Secrets reaching Claude through the MCP server | Every tool answer is masked, whatever the display setting; search excerpts are cut from the masked text, so a secret can't be cut in half before masking | `lib/mcp-tools.ts` |
+| Text in old logs (a fetched web page, say) steering Claude through the MCP server | The tools can only read: no tool writes the index, runs a command or opens a network connection. It talks only over the stdio of the process that started it | `lib/mcp-tools.ts`, `scripts/mcp.ts` |
 | Telemetry from the framework | `NEXT_TELEMETRY_DISABLED=1` for every script | `scripts/next.mjs` |
 
 Out of scope: someone with access to your user account can read `index.db`, just
