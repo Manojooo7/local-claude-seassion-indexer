@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import fs from "node:fs";
 import path from "node:path";
 import { BIG, E2E_LOGS, GONE, STRIPE } from "./paths";
 
@@ -87,6 +88,36 @@ test.describe("session view", () => {
       expect(await copied(page)).toContain("- Project folder: `/Users/demo/code/shop-api`");
     });
   });
+});
+
+test("exports the session as Markdown with secrets masked", async ({ page }) => {
+  await page.goto(`/s/${STRIPE}`);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Export" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^stripe-webhook-handler-[0-9a-f]{8}\.md$/);
+  const md = fs.readFileSync(await file.path(), "utf8");
+  expect(md).toMatch(/^# Stripe webhook handler\n/);
+  expect(md).toContain("- Project folder: `/Users/demo/code/shop-api`");
+  expect(md).toContain("Add a Stripe webhook handler");
+  expect(md).toContain("STRIPE_SECRET_KEY=•••");
+  expect(md).not.toContain("fake-key-for-testing");
+  expect(md).toContain("<summary>Tool: Bash · Run webhook tests</summary>");
+  expect(md).toContain("PASS webhooks.test.ts");
+  // Thinking and subagents follow the page's toggles.
+  expect(md).not.toContain("## Subagent");
+
+  await page.goto(`/s/${STRIPE}?thinking=1&meta=1`);
+  await expect(page.getByRole("link", { name: "Export" })).toHaveAttribute("href", `/s/${STRIPE}/export?thinking=1&meta=1`);
+  const res = await page.request.get(`/s/${STRIPE}/export?thinking=1&meta=1`);
+  expect(res.headers()["content-type"]).toContain("text/markdown");
+  const all = await res.text();
+  expect(all).toContain("> **Thinking**");
+  expect(all).toContain("## Subagent");
+});
+
+test("exporting an unknown session is a 404", async ({ request }) => {
+  expect((await request.get("/s/does-not-exist/export")).status()).toBe(404);
 });
 
 test("a session whose log is gone can only be handed off", async ({ page }) => {

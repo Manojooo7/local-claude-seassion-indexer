@@ -131,6 +131,9 @@ formats, tokens, passwords, JWTs, private keys and `user:password@` in URLs. It'
 pattern-based, so look over what's on screen before sharing: an unusual secret
 format can still show.
 
+Handoff notes and Markdown exports are always masked the same way, whatever the
+setting, because they are made to leave the app. Read an export before you share it.
+
 ## Reporting a privacy problem
 
 If you find a way the app sends data off your device or exposes it, please report

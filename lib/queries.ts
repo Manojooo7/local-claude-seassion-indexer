@@ -1,6 +1,7 @@
 import "server-only";
 import { db, getMeta } from "./db";
 import type { OutlineRow } from "./turns";
+import type { ExportRow } from "./export";
 
 export type ProjectRow = { id: string; cwd: string; name: string; last_activity: number | null; sessions: number };
 export type SessionRow = {
@@ -144,4 +145,14 @@ export function handoffRows(id: string): HandoffRow[] {
        ORDER BY ts, rowid`
     )
     .all(id) as HandoffRow[];
+}
+
+/** Every block of a session with its text, in order, for a Markdown export. */
+export function exportRows(id: string): ExportRow[] {
+  return db()
+    .prepare(
+      `SELECT rowid, uuid, role, kind, tool_name, tool_use_id, is_error, is_sidechain, ts, text
+       FROM messages WHERE session_id = ? ORDER BY ts, rowid`
+    )
+    .all(id) as ExportRow[];
 }

@@ -113,6 +113,19 @@ Which terminal opens:
 Claude Code runs in your login shell, so it finds `claude` the same way your own
 terminal does. When it exits, the window stays open in the project folder.
 
+## Exporting a session
+
+**Export** at the top of a session downloads the whole conversation as one
+Markdown file, such as `add-checkout-1a2b3c4d.md`. It starts with the project
+folder, branch, times and session ID, then has a heading each time the speaker
+changes. Tool calls and their results are folded into `<details>` blocks, which
+GitHub and most Markdown viewers show collapsed.
+
+The file holds the same blocks the page shows: turn on **Thinking** or **System &
+subagents** first to include those. Secrets are always masked in the file, even with
+masking turned off, because it is meant to leave the app. Masking is pattern-based,
+so read the file before you share it.
+
 ## Search
 
 Type in the search box on any page, or on a project page to search that project.
