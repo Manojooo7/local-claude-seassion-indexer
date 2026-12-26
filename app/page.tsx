@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { FolderSearch } from "lucide-react";
-import { recentSessions, stats } from "@/lib/queries";
+import { recentSessions, starredCount, stats } from "@/lib/queries";
+import { allTags } from "@/lib/marks";
+import { SessionFilters } from "@/components/session-filters";
 import { ago, plural } from "@/lib/format";
 import { PageHeader } from "@/components/page-header";
 import { DeletedNotice } from "@/components/deleted-notice";
@@ -21,6 +23,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
         description={`${plural(s.sessions, "session")} in ${plural(s.projects, "project")} · last scan ${ago(s.lastIngest?.at)}`}
       />
       {deleted && <DeletedNotice />}
+      <SessionFilters current="all" starred={starredCount()} tags={allTags()} />
       {sessions.length ? (
         <SessionList sessions={sessions} />
       ) : (

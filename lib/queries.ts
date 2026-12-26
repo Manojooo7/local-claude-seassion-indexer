@@ -2,6 +2,7 @@ import "server-only";
 import { db, getMeta } from "./db";
 import type { OutlineRow } from "./turns";
 import type { ExportRow } from "./export";
+import { marksFor } from "./marks";
 
 export type ProjectRow = { id: string; cwd: string; name: string; last_activity: number | null; sessions: number };
 export type SessionRow = {
@@ -16,6 +17,8 @@ export type SessionRow = {
   message_count: number;
   prompt_count: number;
 };
+/** A session in a list, with the star, tags and note marker the user added. */
+export type ListedSession = SessionRow & { starred: boolean; hasNote: boolean; tags: string[] };
 const SESSION_COLS = `s.id, s.project_id, p.name AS project_name, p.cwd AS project_cwd, s.title, s.git_branch,
   s.started_at, s.ended_at, s.message_count, s.prompt_count`;
 
@@ -34,15 +37,48 @@ export function getProject(id: string): ProjectRow | undefined {
     .get(id) as ProjectRow | undefined;
 }
 
-export function recentSessions(limit = 50, projectId?: string): SessionRow[] {
-  const where = projectId ? "WHERE s.project_id = ?" : "";
-  const args = projectId ? [projectId, limit] : [limit];
-  return db()
+function withMarks(rows: SessionRow[]): ListedSession[] {
+  const marks = marksFor(rows.map((r) => r.id));
+  return rows.map((r) => ({ ...r, starred: false, hasNote: false, tags: [], ...marks.get(r.id) }));
+}
+
+/**
+ * Sessions, most recent first. `starred` keeps only starred ones and `tag` only those with
+ * that tag; both can be combined with a project.
+ */
+export function recentSessions(
+  limit = 50,
+  projectId?: string,
+  filter: { starred?: boolean; tag?: string } = {}
+): ListedSession[] {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (projectId) {
+    where.push("s.project_id = ?");
+    args.push(projectId);
+  }
+  if (filter.starred) where.push("EXISTS (SELECT 1 FROM session_marks mk WHERE mk.session_id = s.id AND mk.starred = 1)");
+  if (filter.tag) {
+    where.push("EXISTS (SELECT 1 FROM session_tags t WHERE t.session_id = s.id AND t.tag = ?)");
+    args.push(filter.tag);
+  }
+  args.push(limit);
+  const rows = db()
     .prepare(
       `SELECT ${SESSION_COLS} FROM sessions s JOIN projects p ON p.id = s.project_id
-       ${where} ORDER BY s.ended_at DESC NULLS LAST LIMIT ?`
+       ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY s.ended_at DESC NULLS LAST LIMIT ?`
     )
     .all(...args) as SessionRow[];
+  return withMarks(rows);
+}
+
+/** How many indexed sessions are starred. */
+export function starredCount(): number {
+  return (
+    db()
+      .prepare("SELECT COUNT(*) AS n FROM session_marks mk JOIN sessions s ON s.id = mk.session_id WHERE mk.starred = 1")
+      .get() as { n: number }
+  ).n;
 }
 
 export function getSession(id: string): SessionRow | undefined {

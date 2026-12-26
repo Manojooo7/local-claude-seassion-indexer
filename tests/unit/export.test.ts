@@ -113,3 +113,20 @@ test("fences are longer than any backtick run inside", () => {
   expect(fence("a")).toBe("```\na\n```");
   expect(fence("x ````` y")).toBe("``````\nx ````` y\n``````");
 });
+
+test("puts the user's tags and note under the header, with secrets masked", () => {
+  const md = buildExport(
+    { ...session, tags: ["bug", "payments"], note: "Retry logic next.\nKey sk-ant-api03-abcdefghijklmnopqrstuv" },
+    rows,
+    { showThinking: false, showMeta: false, tools: true }
+  );
+  expect(md).toContain("- Tags: `bug`, `payments`");
+  expect(md).toContain("> **Note**\n>\n> Retry logic next.\n> Key ");
+  expect(md).not.toContain("abcdefghijklmnopqrstuv");
+});
+
+test("leaves the tags line and note out when there are none", () => {
+  const md = buildExport({ ...session, tags: [], note: "" }, rows, { showThinking: false, showMeta: false, tools: true });
+  expect(md).not.toContain("- Tags:");
+  expect(md).not.toContain("**Note**");
+});

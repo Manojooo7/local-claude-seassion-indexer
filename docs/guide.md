@@ -117,7 +117,7 @@ terminal does. When it exits, the window stays open in the project folder.
 
 **Export** at the top of a session downloads the whole conversation as one
 Markdown file, such as `add-checkout-1a2b3c4d.md`. It starts with the project
-folder, branch, times and session ID, then has a heading each time the speaker
+folder, branch, times, session ID, and your tags and note, then has a heading each time the speaker
 changes. Tool calls and their results are folded into `<details>` blocks, which
 GitHub and most Markdown viewers show collapsed.
 
@@ -125,6 +125,20 @@ The file holds the same blocks the page shows: turn on **Thinking** or **System 
 subagents** first to include those. Secrets are always masked in the file, even with
 masking turned off, because it is meant to leave the app. Masking is pattern-based,
 so read the file before you share it.
+
+## Stars, tags and notes
+
+Click the star next to a session's title to keep it under **Starred**. Below the
+title you can add tags, such as `bug` or `idea` (type several at once, separated by
+commas), and a note about the session. Tags are stored in lower case with dashes for
+spaces, and a session can have up to 20.
+
+Starred and tagged sessions show the star and tags in every list. The sidebar lists
+your tags, and the filters above **Recent sessions** go to **Starred** or to one tag.
+
+Stars, tags and notes are kept in `index.db`, never in the logs. Deleting a session
+hides them, and restoring it brings them back. An export includes the tags and the
+note, masked like the rest of the file.
 
 ## Search
 

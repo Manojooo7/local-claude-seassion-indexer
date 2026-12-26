@@ -1,5 +1,6 @@
 import { getSession, exportRows } from "@/lib/queries";
 import { buildExport, exportFileName } from "@/lib/export";
+import { getMarks } from "@/lib/marks";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ sess
   if (!session) return new Response("That session is not in the index.", { status: 404 });
 
   const q = new URL(request.url).searchParams;
-  const md = buildExport(session, exportRows(session.id), {
+  const { tags, note } = getMarks(session.id);
+  const md = buildExport({ ...session, tags, note }, exportRows(session.id), {
     showThinking: q.get("thinking") === "1",
     showMeta: q.get("meta") === "1",
     tools: q.get("tools") !== "0",

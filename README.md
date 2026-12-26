@@ -32,6 +32,7 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
 - **Continue** a session: resume it in a new terminal with one click, continue it as a
   copy that leaves the original alone, or start fresh from a handoff note, which
   works even after Claude Code has deleted the log.
+- **Star, tag and note** sessions, then find them again under Starred or by tag.
 - **Export** a session to a Markdown file to share or keep, with secrets always masked.
 - Light, dark or system theme. Works at phone width.
 

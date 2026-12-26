@@ -6,6 +6,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { History, Search } from "lucide-react";
 import { listProjects } from "@/lib/queries";
+import { allTags } from "@/lib/marks";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { SidebarNav } from "@/components/sidebar-nav";
@@ -46,7 +47,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </form>
               </div>
               <div className="flex-1 overflow-y-auto px-3 pb-4">
-                <SidebarNav projects={projects} />
+                <SidebarNav projects={projects} tags={allTags()} />
               </div>
             </aside>
 
