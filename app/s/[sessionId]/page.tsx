@@ -36,6 +36,8 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { StarButton, SessionNotes } from "@/components/session-marks";
 import { addTags, deleteSession, openInTerminal, removeTag, saveNote, setStar } from "@/app/actions";
 import { allTags, getMarks } from "@/lib/marks";
+import { sessionFiles } from "@/lib/files";
+import { SessionFiles } from "@/components/session-files";
 import { Button } from "@/components/ui/button";
 
 type Search = { thinking?: string; meta?: string; page?: string; at?: string; block?: string };
@@ -250,7 +252,7 @@ export default async function SessionPage({
         </div>
       </header>
 
-      <div className="pt-4">
+      <div className="space-y-3 pt-4">
         <SessionNotes
           tags={marks.tags}
           note={marks.note}
@@ -259,6 +261,7 @@ export default async function SessionPage({
           removeTag={removeTag.bind(null, session.id)}
           saveNote={saveNote.bind(null, session.id)}
         />
+        <SessionFiles files={sessionFiles(session.id)} clean={clean} />
       </div>
       {pager}
       <div className={cn("space-y-4", !pager && "pt-6")}>

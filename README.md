@@ -33,6 +33,8 @@ anything from the internet. [How that is enforced and tested →](docs/privacy.m
   copy that leaves the original alone, or start fresh from a handoff note, which
   works even after Claude Code has deleted the log.
 - **Star, tag and note** sessions, then find them again under Starred or by tag.
+- **Files**: see every session that read or changed a file, and the files each session
+  touched.
 - **Export** a session to a Markdown file to share or keep, with secrets always masked.
 - Light, dark or system theme. Works at phone width.
 

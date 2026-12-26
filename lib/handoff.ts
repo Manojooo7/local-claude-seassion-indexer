@@ -1,4 +1,5 @@
 import { redact } from "./redact";
+import { toolFilePath } from "./file-path";
 import { projectFolder } from "./resume";
 
 /**
@@ -38,15 +39,7 @@ function clip(text: string, max: number): string {
 const indent = (text: string) => text.replace(/\n/g, "\n   ");
 
 /** The file a tool call changed, read from its JSON input (which may have been clipped). */
-export function changedFile(input: string): string | undefined {
-  const m = /"(?:file_path|notebook_path)"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(input);
-  if (!m) return undefined;
-  try {
-    return JSON.parse(`"${m[1]}"`) as string;
-  } catch {
-    return m[1];
-  }
-}
+export const changedFile = toolFilePath;
 
 export function buildHandoff(session: HandoffSession, rows: HandoffInput[]): string {
   const prompts = rows.filter((r) => r.kind === "prompt" && r.text.trim() && r.text !== "[image]");

@@ -51,7 +51,7 @@ fs.writeFileSync(
   ].join("\n") + "\n"
 );
 
-// A session that edits files, for the tool-used and file-changed search filters.
+// A session that edits one file and reads another, for the search filters and the files view.
 fs.mkdirSync(path.join(E2E_LOGS, "big", "-Users-demo-shop"), { recursive: true });
 fs.writeFileSync(
   path.join(E2E_LOGS, "big", "-Users-demo-shop", `${EDITS}.jsonl`),
@@ -60,6 +60,7 @@ fs.writeFileSync(
     line(EDITS, "/Users/demo/shop", "assistant", "e2", "2026-10-15T08:00:10Z", [
       { type: "text", text: "Tidied the checkout styles." },
       { type: "tool_use", id: "toolu_e1", name: "Edit", input: { file_path: "/Users/demo/shop/src/checkout.css", old_string: "a", new_string: "b" } },
+      { type: "tool_use", id: "toolu_e2", name: "Read", input: { file_path: "/Users/demo/shop/src/cart.ts" } },
     ]),
     JSON.stringify({ type: "ai-title", aiTitle: "Checkout styles", sessionId: EDITS }),
   ].join("\n") + "\n"

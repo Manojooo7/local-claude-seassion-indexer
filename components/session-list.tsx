@@ -3,7 +3,16 @@ import { ChevronRight, Clock, FolderClosed, GitBranch, MessageSquare, NotebookPe
 import type { ListedSession } from "@/lib/queries";
 import { duration, plural, when } from "@/lib/format";
 
-export function SessionList({ sessions, showProject = true }: { sessions: ListedSession[]; showProject?: boolean }) {
+export function SessionList<S extends ListedSession>({
+  sessions,
+  showProject = true,
+  extra,
+}: {
+  sessions: S[];
+  showProject?: boolean;
+  /** More details for a session, shown at the end of its line of details. */
+  extra?: (s: S) => React.ReactNode;
+}) {
   return (
     <ul className="divide-y overflow-hidden rounded-lg border bg-card" data-testid="session-list">
       {sessions.map((s) => {
@@ -56,6 +65,7 @@ export function SessionList({ sessions, showProject = true }: { sessions: Listed
                       ))}
                     </span>
                   )}
+                  {extra?.(s)}
                 </div>
               </div>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
